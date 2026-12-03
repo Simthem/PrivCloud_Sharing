@@ -1,12 +1,41 @@
 import {
+  HttpException,
   Injectable,
   InternalServerErrorException,
   Logger,
+  OnApplicationBootstrap,
+  Optional,
 } from "@nestjs/common";
 import { User } from "@prisma/client";
 import moment from "moment";
 import * as nodemailer from "nodemailer";
 import { ConfigService } from "src/config/config.service";
+import {
+  localizedSubject,
+  localizedText,
+  MailLanguage,
+  mailLanguageOf,
+} from "./mailLanguage.util";
+import { PrismaService } from "src/prisma/prisma.service";
+import {
+  SMTP_CA_FILE_ENV,
+  smtpCertificateAuthorities,
+  smtpFailureReason,
+  smtpTransportSecurity,
+  smtpUnverifiedCertificatesWithCredentials,
+} from "./smtp-security.util";
+import { findUserIdByEmail } from "src/prisma/sealed-columns";
+import { loadConfigKey } from "src/config/config-encryption";
+
+function downloadMailName(
+  name: string | null,
+  encrypted: boolean,
+  language: MailLanguage,
+) {
+  if (encrypted)
+    return language === "en" ? "Encrypted share" : "Partage chiffré";
+  return name || (language === "en" ? "Untitled" : "Sans titre");
+}
 
 export function buildEmailVerificationMessage(
   appName: string,
@@ -48,9 +77,25 @@ type EmailTemplate =
   | "downloadWeekly"
   | "teamShareNotification";
 
+// Language of each template's default text, its translation is the other one.
+const TEMPLATE_LANGUAGE: Record<EmailTemplate, MailLanguage> = {
+  oauthLink: "en",
+  shareRecipients: "en",
+  reverseShare: "en",
+  resetPassword: "en",
+  invite: "en",
+  downloadNotification: "fr",
+  downloadDigest: "fr",
+  downloadWeekly: "fr",
+  teamShareNotification: "fr",
+};
+
 @Injectable()
-export class EmailService {
-  constructor(private config: ConfigService) {}
+export class EmailService implements OnApplicationBootstrap {
+  constructor(
+    private config: ConfigService,
+    @Optional() private prisma?: PrismaService,
+  ) {}
   private readonly logger = new Logger(EmailService.name);
 
   private senderSettings(sender: MailSender) {
@@ -84,40 +129,97 @@ export class EmailService {
       throw new InternalServerErrorException("SMTP is disabled");
 
     const { host, port, username, password } = this.senderSettings(sender);
+    const authenticated = Boolean(username || password);
+    let ca: string[] | undefined;
+    try {
+      ca = smtpCertificateAuthorities();
+    } catch {
+      this.logger.error(
+        `${SMTP_CA_FILE_ENV} does not hold a readable certificate`,
+      );
+      throw new InternalServerErrorException("SMTP configuration error");
+    }
 
     return nodemailer.createTransport({
       host,
       port,
-      secure: port == 465,
+      ...smtpTransportSecurity(port, authenticated),
       // Keep delivery below the outbox claim lease so another replica cannot
       // retry a message while this SMTP attempt is still hanging.
       connectionTimeout: 30_000,
       greetingTimeout: 30_000,
       socketTimeout: 120_000,
-      auth:
-        username || password ? { user: username, pass: password } : undefined,
+      auth: authenticated ? { user: username, pass: password } : undefined,
       tls: {
-        rejectUnauthorized: !this.config.get(
-          "smtp.allowUnauthorizedCertificates",
-        ),
+        // Never relaxed for an authenticated transport.
+        rejectUnauthorized:
+          authenticated ||
+          !this.config.get("smtp.allowUnauthorizedCertificates"),
+        ...(ca ? { ca } : {}),
       },
     });
   }
 
-  private emailSubject(template: EmailTemplate) {
+  onApplicationBootstrap() {
+    const read = (key: string) => this.config.get(key as never);
+    if (read("smtp.enabled") && smtpUnverifiedCertificatesWithCredentials(read))
+      this.logger.warn(
+        "SMTP credentials are configured: the unverified certificates option is ignored and certificates are verified",
+      );
+    try {
+      smtpCertificateAuthorities();
+    } catch {
+      this.logger.error(
+        `${SMTP_CA_FILE_ENV} does not hold a readable certificate`,
+      );
+    }
+  }
+
+  private emailSubject(
+    template: EmailTemplate,
+    language?: MailLanguage | null,
+  ) {
     const subject = this.config.get(`email.${template}Subject`);
     const translation = this.config
       .get(`email.${template}SubjectTranslation`)
       ?.trim();
-    return translation ? `${subject} / ${translation}` : subject;
+    const main = TEMPLATE_LANGUAGE[template];
+    if (!translation || language === main) return subject;
+    return language ? translation : `${subject} / ${translation}`;
   }
 
-  private emailMessage(template: EmailTemplate) {
+  private emailMessage(
+    template: EmailTemplate,
+    language?: MailLanguage | null,
+    render: (message: string, language: MailLanguage) => string = (message) =>
+      message,
+  ) {
     const message = this.config.get(`email.${template}Message`);
     const translation = this.config
       .get(`email.${template}MessageTranslation`)
       ?.trim();
-    return translation ? `${message}\n\n---\n\n${translation}` : message;
+    const main = TEMPLATE_LANGUAGE[template];
+    const other = main === "fr" ? "en" : "fr";
+    if (!translation || language === main) return render(message, main);
+    if (language) return render(translation, other);
+    return `${render(message, main)}\n\n---\n\n${render(translation, other)}`;
+  }
+
+  /** The language an account last used on the site, unknown otherwise. */
+  async recipientLanguage(email: string): Promise<MailLanguage | null> {
+    if (!this.prisma || !email) return null;
+    try {
+      const id = await findUserIdByEmail(this.prisma, email, loadConfigKey());
+      const account = id
+        ? await this.prisma.user.findUnique({
+            where: { id },
+            select: { language: true },
+          })
+        : null;
+      return mailLanguageOf(account?.language);
+    } catch {
+      return null;
+    }
   }
 
   async sendMail(
@@ -143,10 +245,8 @@ export class EmailService {
         text,
         messageId: options.messageId,
       })
-      .catch((error: { code?: string; responseCode?: number }) => {
-        this.logger.error(
-          `Email delivery failed: ${error?.code ?? "unknown"} ${error?.responseCode ?? ""}`.trim(),
-        );
+      .catch((error: Parameters<typeof smtpFailureReason>[0]) => {
+        this.logger.error(`Email delivery failed: ${smtpFailureReason(error)}`);
         throw new InternalServerErrorException("Failed to send email");
       });
   }
@@ -155,16 +255,23 @@ export class EmailService {
   async sendPasskeyAddedEmail(recipientEmail: string) {
     const appName = this.config.get("general.appName");
     const appUrl = this.config.get("general.appUrl");
+    const language = await this.recipientLanguage(recipientEmail);
     await this.sendMail(
       recipientEmail,
-      `Nouvelle passkey sur votre compte - ${appName}`,
-      `Bonjour,\n\n` +
-        `Une passkey vient d'être ajoutée à votre compte ${appName}. Elle permet de vous connecter sans mot de passe ni code de double authentification.\n\n` +
-        `Si ce n'est pas vous, supprimez-la dès maintenant depuis les paramètres de votre compte, puis changez votre mot de passe :\n${appUrl}/account#passkeys\n\n` +
-        `-- \n${appName}\n\n` +
+      localizedSubject(
+        language,
+        `Nouvelle passkey sur votre compte - ${appName}`,
+        `New passkey on your account - ${appName}`,
+      ),
+      localizedText(
+        language,
+        `Bonjour,\n\n` +
+          `Une passkey vient d'être ajoutée à votre compte ${appName}. Elle permet de vous connecter sans mot de passe ni code de double authentification.\n\n` +
+          `Si ce n'est pas vous, supprimez-la dès maintenant depuis les paramètres de votre compte, puis changez votre mot de passe :\n${appUrl}/account#passkeys`,
         `Hello,\n\n` +
-        `A passkey was just added to your ${appName} account. It signs you in without a password or two-factor code.\n\n` +
-        `If this was not you, remove it now from your account settings, then change your password:\n${appUrl}/account#passkeys`,
+          `A passkey was just added to your ${appName} account. It signs you in without a password or two-factor code.\n\n` +
+          `If this was not you, remove it now from your account settings, then change your password:\n${appUrl}/account#passkeys`,
+      ),
     );
   }
 
@@ -182,6 +289,7 @@ export class EmailService {
     expiration?: Date,
     e2eKeyFragment?: string,
   ) {
+    const language = await this.recipientLanguage(recipientEmail);
     if (!this.config.get("email.enableShareEmailRecipients"))
       throw new InternalServerErrorException("Email service disabled");
 
@@ -192,8 +300,8 @@ export class EmailService {
 
     await this.sendMail(
       recipientEmail,
-      this.emailSubject("shareRecipients"),
-      this.emailMessage("shareRecipients")
+      this.emailSubject("shareRecipients", language),
+      this.emailMessage("shareRecipients", language)
         .replaceAll("\\n", "\n")
         .replaceAll("{creator}", creator?.username ?? "Someone")
         .replaceAll("{creatorEmail}", creator?.email ?? "")
@@ -212,12 +320,13 @@ export class EmailService {
   // Never carries a key: the reverse share owner opens the share signed in,
   // and the share page unwraps K_rs with their master key.
   async sendMailToReverseShareCreator(recipientEmail: string, shareId: string) {
+    const language = await this.recipientLanguage(recipientEmail);
     const shareUrl = `${this.config.get("general.appUrl")}/s/${shareId}`;
 
     await this.sendMail(
       recipientEmail,
-      this.emailSubject("reverseShare"),
-      this.emailMessage("reverseShare")
+      this.emailSubject("reverseShare", language),
+      this.emailMessage("reverseShare", language)
         .replaceAll("\\n", "\n")
         .replaceAll("{shareUrl}", shareUrl),
     );
@@ -228,14 +337,15 @@ export class EmailService {
     provider: string,
     token: string,
   ) {
+    const language = await this.recipientLanguage(recipientEmail);
     const url = `${this.config.get(
       "general.appUrl",
     )}/auth/confirm-link#token=${token}`;
 
     await this.sendMail(
       recipientEmail,
-      this.emailSubject("oauthLink"),
-      this.emailMessage("oauthLink")
+      this.emailSubject("oauthLink", language),
+      this.emailMessage("oauthLink", language)
         .replaceAll("\\n", "\n")
         .replaceAll("{provider}", PROVIDER_LABELS[provider] ?? provider)
         .replaceAll("{url}", url),
@@ -243,14 +353,15 @@ export class EmailService {
   }
 
   async sendResetPasswordEmail(recipientEmail: string, token: string) {
+    const language = await this.recipientLanguage(recipientEmail);
     const resetPasswordUrl = `${this.config.get(
       "general.appUrl",
     )}/auth/resetPassword/link#${token}`;
 
     await this.sendMail(
       recipientEmail,
-      this.emailSubject("resetPassword"),
-      this.emailMessage("resetPassword")
+      this.emailSubject("resetPassword", language),
+      this.emailMessage("resetPassword", language)
         .replaceAll("\\n", "\n")
         .replaceAll("{url}", resetPasswordUrl),
     );
@@ -296,78 +407,128 @@ export class EmailService {
     };
   }
 
+  /** One test mail per configured account: signatures, then general. */
   async sendTestMail(recipientEmail: string) {
     const senders: MailSender[] = this.config.get("smtp.generalEmail")?.trim()
       ? ["signing", "general"]
       : ["signing"];
+    const failures: string[] = [];
     for (const sender of senders) {
-      await this.getTransporter(sender)
-        .sendMail({
+      const account = sender === "signing" ? "signature" : "general";
+      try {
+        await this.getTransporter(sender).sendMail({
           from: `"${this.config.get("general.appName")}" <${
             this.senderSettings(sender).email
           }>`,
           to: recipientEmail,
-          subject:
-            sender === "signing"
-              ? "Test email (signature account)"
-              : "Test email (general account)",
+          subject: `Test email (${account} account)`,
           text: "This is a test email",
-        })
-        .catch((error: { code?: string; responseCode?: number }) => {
-          this.logger.error(
-            `Test email delivery failed: ${error?.code ?? "unknown"} ${error?.responseCode ?? ""}`.trim(),
-          );
-          throw new InternalServerErrorException("Failed to send test email");
         });
+      } catch (error) {
+        const reason =
+          error instanceof HttpException
+            ? error.message
+            : smtpFailureReason(
+                error as Parameters<typeof smtpFailureReason>[0],
+              );
+        this.logger.error(
+          `Test email delivery failed (${account} account): ${reason}`,
+        );
+        failures.push(`${account} account: ${reason}`);
+      }
     }
+    if (failures.length)
+      throw new InternalServerErrorException(
+        `Failed to send test email (${failures.join(", ")})`,
+      );
   }
 
   async sendDownloadNotification(
     recipientEmail: string,
-    shareName: string,
+    shareName: string | null,
     date: string,
     shareUrl: string,
+    encrypted: boolean,
   ) {
+    const language = await this.recipientLanguage(recipientEmail);
     await this.sendMail(
       recipientEmail,
-      this.emailSubject("downloadNotification"),
-      this.emailMessage("downloadNotification")
-        .replaceAll("\\n", "\n")
-        .replaceAll("{shareName}", shareName)
-        .replaceAll("{date}", date)
-        .replaceAll("{shareUrl}", shareUrl),
+      this.emailSubject("downloadNotification", language),
+      this.emailMessage("downloadNotification", language, (message, locale) =>
+        message
+          .replaceAll("\\n", "\n")
+          .replaceAll(
+            "{shareName}",
+            downloadMailName(shareName, encrypted, locale),
+          )
+          .replaceAll("{date}", date)
+          .replaceAll("{shareUrl}", shareUrl),
+      ),
     );
   }
 
   async sendTeamShareNotificationEmail(recipientEmail: string) {
     const appUrl = this.config.get("general.appUrl");
-    const subject = this.emailSubject("teamShareNotification");
+    const language = await this.recipientLanguage(recipientEmail);
+    const subject = this.emailSubject("teamShareNotification", language);
 
     // E2EE team shares are zero-knowledge: the email never exposes the sender
     // name or file name. Detailed metadata stays in the encrypted in-app feed.
-    const body = this.emailMessage("teamShareNotification")
-      .replaceAll("\\n", "\n")
-      .replaceAll("{sender}", "A team member")
-      .replaceAll("{fileName}", "an encrypted file")
-      .replaceAll("{teamName}", "your team")
-      .replaceAll("{appUrl}", appUrl);
+    const body = this.emailMessage(
+      "teamShareNotification",
+      language,
+      (message, locale) =>
+        message
+          .replaceAll("\\n", "\n")
+          .replaceAll(
+            "{sender}",
+            locale === "en"
+              ? "A member of your team"
+              : "Un membre de votre équipe",
+          )
+          .replaceAll(
+            "{fileName}",
+            locale === "en"
+              ? "a new encrypted file"
+              : "un nouveau fichier chiffré",
+          )
+          .replaceAll(
+            "{teamName}",
+            locale === "en" ? "your team" : "votre équipe",
+          )
+          .replaceAll("{appUrl}", appUrl),
+    );
 
     await this.sendMail(recipientEmail, subject, body);
   }
 
   async sendDownloadDigest(
     recipientEmail: string,
-    digest: string,
+    entries: readonly {
+      shareName: string | null;
+      count: number;
+      shareId: string;
+      encrypted: boolean;
+    }[],
     mode: "digest" | "weekly",
   ) {
     const template = mode === "weekly" ? "downloadWeekly" : "downloadDigest";
+    const language = await this.recipientLanguage(recipientEmail);
 
     await this.sendMail(
       recipientEmail,
-      this.emailSubject(template),
-      this.emailMessage(template)
-        .replaceAll("\\n", "\n")
-        .replaceAll("{digest}", digest),
+      this.emailSubject(template, language),
+      this.emailMessage(template, language, (message, locale) => {
+        const appUrl = this.config.get("general.appUrl");
+        const digest = entries
+          .map(({ shareName, count, shareId, encrypted }) => {
+            const name = downloadMailName(shareName, encrypted, locale);
+            const label = locale === "en" ? "download" : "téléchargement";
+            return `- "${name}": ${count} ${label}${count === 1 ? "" : "s"} -- ${appUrl}/s/${shareId}`;
+          })
+          .join("\n");
+        return message.replaceAll("\\n", "\n").replaceAll("{digest}", digest);
+      }),
     );
   }
 }

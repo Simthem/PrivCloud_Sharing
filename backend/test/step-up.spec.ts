@@ -334,6 +334,7 @@ testCase("settings that decide who signs in ask for a step-up", async () => {
   const updates: unknown[] = [];
   const controller = new ConfigController(
     {
+      validateUpdates: async () => undefined,
       updateMany: async (data: unknown) => {
         updates.push(data);
         return [];

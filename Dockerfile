@@ -8,7 +8,7 @@
 ARG OPENSSL_BUILDER_IMAGE=simthem/privcloud-sharing:openssl-builder-cache
 ARG OPENSSL_BUILDER_SHA256=d122f209ed8940be51f03484db12bfc013d4c16fc3369785b61018f4ad5e22f5
 ARG NODE_BUILDER_IMAGE=simthem/privcloud-sharing:node-builder-cache
-ARG NODE_BUILDER_SHA256=ff330fc2af5c8645603dcb2c7d4be23cb6c6580253a7c9ebcd9c85f623692e8c
+ARG NODE_BUILDER_SHA256=aabf5dbaee701c5b708874efaaabd1aa07c15d191f1458e20be8bc2637d1bb8e
 
 # ---------------------------
 # Stage 0: Build Caddy from source with patched Go dependencies
@@ -30,9 +30,28 @@ ARG NODE_BUILDER_SHA256=ff330fc2af5c8645603dcb2c7d4be23cb6c6580253a7c9ebcd9c85f6
 # CVE-2026-45135 (HIGH - FastCGI splitPos), CVE-2026-45692 (MEDIUM - Admin /config bypass),
 # GHSA-gx7w-56w6-g48x (MEDIUM - PKI path matching bypass).
 # GHSA-wwhq-w58m-w29c (MEDIUM - CVE-2026-30852 fix bypass) - status: affected, no fix yet.
-FROM golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS caddy-builder
-ENV GOTOOLCHAIN=local
-RUN apk upgrade --no-cache && apk add --no-cache curl git
+# Official Go release on the pinned Debian base.
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS go-toolchain
+ARG TARGETARCH
+ENV GOTOOLCHAIN=local GOPATH=/go PATH=/go/bin:/usr/local/go/bin:$PATH
+RUN apt-get update && \
+    apt-get upgrade -y && \
+    apt-get install -y --no-install-recommends ca-certificates curl git && \
+    GO_ARCH="${TARGETARCH:-amd64}" && \
+    case "$GO_ARCH" in \
+      amd64) GO_SHA256=9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec ;; \
+      arm64) GO_SHA256=6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e ;; \
+      *) echo "Unsupported architecture: $GO_ARCH" >&2 && exit 1 ;; \
+    esac && \
+    curl -fsSL --retry 2 --retry-all-errors --connect-timeout 20 \
+      "https://go.dev/dl/go1.26.11.linux-$GO_ARCH.tar.gz" -o /tmp/go.tar.gz && \
+    echo "$GO_SHA256  /tmp/go.tar.gz" | sha256sum -c - && \
+    tar -C /usr/local -xzf /tmp/go.tar.gz && \
+    rm -f /tmp/go.tar.gz && \
+    test "$(go version)" = "go version go1.26.11 linux/$GO_ARCH" && \
+    apt-get clean && rm -rf /var/lib/apt/lists/*
+
+FROM go-toolchain AS caddy-builder
 WORKDIR /caddy
 # Pin the exact commit behind the reviewed v2.11.4 tag and verify the archive
 # before any source from it is executed by the Go toolchain. When GitHub is
@@ -230,8 +249,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /usr/bin/caddy ./cmd/ca
 # ---------------------------
 # This static helper prepares mounted directories, drops from root to PUID:PGID
 # and execs Node without requiring a shell, passwd database, PAM or gosu.
-FROM golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS runtime-init-builder
-ENV GOTOOLCHAIN=local
+FROM go-toolchain AS runtime-init-builder
 WORKDIR /src
 COPY scripts/docker/runtime-init.go .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /runtime-init ./runtime-init.go \
@@ -255,7 +273,7 @@ RUN apt-get update && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------
-# Stage 0d: Reuse Node.js 24.22.2 linked against OpenSSL 3.5.9
+# Stage 0d: Reuse Node.js 24.22.3 linked against OpenSSL 3.5.9
 # ---------------------------
 # Rebuild this cache with the node-builder target in Dockerfile.full-build.
 # Check both the compiled versions and the effective shared-library paths.
@@ -268,7 +286,7 @@ RUN apt-get update && \
     OPENSSL_VERSION="$(LD_LIBRARY_PATH=/usr/local/openssl/lib /usr/local/openssl/bin/openssl version)" && \
     echo "$OPENSSL_VERSION" && \
     printf '%s\n' "$OPENSSL_VERSION" | grep -q '^OpenSSL 3[.]5[.]9 ' && \
-    test "$(LD_LIBRARY_PATH=/usr/local/openssl/lib /node-artifact/node --version)" = "v24.22.2" && \
+    test "$(LD_LIBRARY_PATH=/usr/local/openssl/lib /node-artifact/node --version)" = "v24.22.3" && \
     test "$(LD_LIBRARY_PATH=/usr/local/openssl/lib /node-artifact/node -p 'process.versions.openssl')" = "3.5.9" && \
     NODE_LINKS="$(LD_LIBRARY_PATH=/usr/local/openssl/lib ldd /node-artifact/node)" && \
     echo "$NODE_LINKS" && \
@@ -277,7 +295,7 @@ RUN apt-get update && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------
-# Stage 1: Base  (Debian Bookworm slim)
+# Stage 1: Base  (Debian Trixie slim)
 # ---------------------------
 # Migration Alpine -> Debian Bookworm slim (26/03/2026) :
 # Élimine les CVEs non fixables upstream Alpine :
@@ -290,7 +308,9 @@ RUN apt-get update && \
 # checkov:skip=CKV_DOCKER_3:le stage de build ne produit pas l'utilisateur final.
 # Le runtime distroless démarre avec les seules capacités CHOWN/SETUID/SETGID,
 # puis runtime-init abandonne root avant d'exécuter Node.
-FROM node:24-slim@sha256:ba849c60be29959425b8734d57b8b4b7d56f98edd9504c9af091d5281095a71e AS base
+# Official Node.js release, same version as the runtime node-builder.
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS base
+ARG TARGETARCH
 
 ARG HTTP_PROXY
 ARG HTTPS_PROXY
@@ -309,7 +329,18 @@ ENV NO_PROXY=${NO_PROXY}
 RUN apt-get update && \
     apt-get upgrade -y && \
     apt-get install -y --no-install-recommends \
-        curl ca-certificates openssl python3 make g++ git && \
+        curl ca-certificates openssl python3 make g++ git xz-utils && \
+    case "${TARGETARCH:-amd64}" in \
+      amd64) NODE_ARCH=x64 && NODE_SHA256=4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb ;; \
+      arm64) NODE_ARCH=arm64 && NODE_SHA256=6e51a2ada00f0011cc266f65d98922b403d7ad88f809ca2aa615a5fe1ce6e86c ;; \
+      *) echo "Unsupported architecture: $TARGETARCH" >&2 && exit 1 ;; \
+    esac && \
+    curl -fsSL --retry 2 --retry-all-errors --connect-timeout 20 \
+      "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-$NODE_ARCH.tar.xz" -o /tmp/node.tar.xz && \
+    echo "$NODE_SHA256  /tmp/node.tar.xz" | sha256sum -c - && \
+    tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 --no-same-owner && \
+    rm -f /tmp/node.tar.xz && \
+    test "$(node --version)" = "v24.22.3" && \
     apt-get clean && rm -rf /var/lib/apt/lists/* && \
     npm install -g npm@12.0.2 && \
     # CVE-2026-27903/04 : npm@11.11.0 embarque minimatch 10.2.2 (vuln).

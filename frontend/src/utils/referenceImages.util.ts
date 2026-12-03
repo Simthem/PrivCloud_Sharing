@@ -23,7 +23,6 @@ export async function* referenceImages(file: File, signal: AbortSignal) {
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   const task = pdfjs.getDocument({
     data: new Uint8Array(await file.arrayBuffer()),
-    isEvalSupported: false,
     maxImageSize: 4_000_000,
     stopAtErrors: true,
   });
@@ -54,7 +53,11 @@ export async function* referenceImages(file: File, signal: AbortSignal) {
       try {
         context.fillStyle = "#ffffff";
         context.fillRect(0, 0, canvas.width, canvas.height);
-        const render = page.render({ canvasContext: context, viewport });
+        const render = page.render({
+          canvas: null,
+          canvasContext: context,
+          viewport,
+        });
         const cancelRender = () => render.cancel();
         signal.addEventListener("abort", cancelRender, { once: true });
         try {

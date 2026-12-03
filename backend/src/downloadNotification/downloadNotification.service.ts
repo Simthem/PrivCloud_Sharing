@@ -107,14 +107,14 @@ export class DownloadNotificationService {
 
     const shareUrl = `${this.config.get("general.appUrl")}/s/${share.id}`;
     const dateStr = moment(now).format("DD/MM/YYYY HH:mm");
-    const displayName = downloadAlertShareName(share);
 
     try {
       await this.emailService.sendDownloadNotification(
         recipientEmail,
-        displayName,
+        share.name,
         dateStr,
         shareUrl,
+        share.isE2EEncrypted,
       );
     } catch {
       this.logger.error("Failed to send instant download notification");
@@ -181,23 +181,29 @@ export class DownloadNotificationService {
   // --- WEEKLY cron: runs every Monday at 08:00 -----------------------------
   @Cron("0 8 * * 1")
   async processWeeklySummary() {
+    const pending = { notified: false, createdAt: { lt: new Date() } };
     // Find all shares with un-notified events belonging to WEEKLY-mode users
     const shares = await this.prisma.share.findMany({
       where: {
         notifyOnDownload: true,
-        downloadEvents: { some: { notified: false } },
+        downloadEvents: { some: pending },
         creator: { notificationMode: "WEEKLY" },
       },
       include: {
         creator: { select: { notificationMode: true, email: true } },
-        _count: { select: { downloadEvents: { where: { notified: false } } } },
+        _count: { select: { downloadEvents: { where: pending } } },
       },
     });
 
     // Group by recipient email for a consolidated weekly summary
     const byRecipient = new Map<
       string,
-      { shareName: string; count: number; shareId: string }[]
+      {
+        shareName: string | null;
+        count: number;
+        shareId: string;
+        encrypted: boolean;
+      }[]
     >();
 
     for (const share of shares) {
@@ -206,38 +212,25 @@ export class DownloadNotificationService {
 
       if (!byRecipient.has(email)) byRecipient.set(email, []);
       byRecipient.get(email)!.push({
-        shareName: downloadAlertShareName(share),
+        shareName: share.name,
         count: share._count.downloadEvents,
         shareId: share.id,
+        encrypted: share.isE2EEncrypted,
       });
     }
 
-    const appUrl = this.config.get("general.appUrl");
-
     for (const [email, entries] of byRecipient) {
-      // Build digest text (RGPD-safe: only share name + count + link)
-      const digestLines = entries.map(
-        (e) =>
-          `- "${e.shareName || "Sans titre"}": ${e.count} téléchargement${e.count > 1 ? "s" : ""} -- ${appUrl}/s/${e.shareId}`,
-      );
-
       try {
-        await this.emailService.sendDownloadDigest(
-          email,
-          digestLines.join("\n"),
-          "weekly",
-        );
+        await this.emailService.sendDownloadDigest(email, entries, "weekly");
       } catch {
         this.logger.error("Failed to send weekly download summary");
         continue;
       }
-    }
-
-    // Mark all processed events as notified
-    const shareIds = shares.map((s) => s.id);
-    if (shareIds.length > 0) {
       await this.prisma.downloadEvent.updateMany({
-        where: { shareId: { in: shareIds }, notified: false },
+        where: {
+          shareId: { in: entries.map(({ shareId }) => shareId) },
+          ...pending,
+        },
         data: { notified: true },
       });
     }
@@ -258,15 +251,17 @@ export class DownloadNotificationService {
     const recipientEmail = share.creator?.email ?? share.senderEmail;
     if (!recipientEmail) return;
 
-    const appUrl = this.config.get("general.appUrl");
-    const shareUrl = `${appUrl}/s/${share.id}`;
-    const displayName = downloadAlertShareName(share);
-    const digestLine = `- "${displayName}": ${count} téléchargement${count > 1 ? "s" : ""} -- ${shareUrl}`;
-
     try {
       await this.emailService.sendDownloadDigest(
         recipientEmail,
-        digestLine,
+        [
+          {
+            shareName: share.name,
+            count,
+            shareId: share.id,
+            encrypted: share.isE2EEncrypted,
+          },
+        ],
         "digest",
       );
     } catch {

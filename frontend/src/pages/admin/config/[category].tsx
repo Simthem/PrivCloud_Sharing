@@ -30,6 +30,7 @@ import useConfig from "../../../hooks/config.hook";
 import useTranslate from "../../../hooks/useTranslate.hook";
 import configService from "../../../services/config.service";
 import { AdminConfig, UpdateConfig } from "../../../types/config.type";
+import { smtpUnverifiedCertificatesWithCredentials } from "../../../utils/smtpSettings.util";
 import { camelToKebab } from "../../../utils/string.util";
 import toast from "../../../utils/toast.util";
 
@@ -177,6 +178,20 @@ export default function AppShellDemo() {
                   <Title mb="md" order={3}>
                     {t("admin.config.category." + categoryId.toLowerCase())}
                   </Title>
+                  {categoryId === "smtp" &&
+                    smtpUnverifiedCertificatesWithCredentials(
+                      configVariables,
+                      updatedConfigVariables,
+                    ) && (
+                      <Alert
+                        icon={<TbInfoCircle />}
+                        color="orange"
+                        variant="light"
+                        title={t("admin.config.smtp.unverified-warning.title")}
+                      >
+                        <FormattedMessage id="admin.config.smtp.unverified-warning.description" />
+                      </Alert>
+                    )}
                   {configVariables.map((configVariable) => (
                     <Group key={configVariable.key} justify="space-between">
                       <Stack

@@ -231,7 +231,6 @@ export async function renderPdfPages(
     disableAutoFetch: true,
     disableStream: true,
     rangeChunkSize: 64 * 1024,
-    isEvalSupported: false,
   });
   const onAbort = () => void task.destroy();
   signal.addEventListener("abort", onAbort);
@@ -253,12 +252,13 @@ export async function renderPdfPages(
         Math.ceil(viewport.height),
       );
       // Annotations and forms are flattened into the bitmap with the page.
-      await page.render({ canvasContext: context, viewport }).promise;
+      await page.render({ canvas: null, canvasContext: context, viewport })
+        .promise;
       page.cleanup();
       await finishPage(canvas, context, watermark, sink);
       onProgress?.(number, document.numPages);
     }
-    await document.destroy();
+    await task.destroy();
   } finally {
     signal.removeEventListener("abort", onAbort);
   }

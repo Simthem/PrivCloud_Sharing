@@ -2,6 +2,7 @@ import { RecipientKeyEnvelopesDTO } from "./dto/recipient-key-envelopes.dto";
 import {
   BadRequestException,
   Body,
+  ForbiddenException,
   Controller,
   Delete,
   Get,
@@ -673,6 +674,7 @@ export class SigningController {
     @Res({ passthrough: true }) res: Response,
   ) {
     this.setPublicSigningHeaders(res);
+    this.assertMailedCodeAllowed(user);
     return this.signingService.sendPasskeyEnrollmentCode(recipientId, user);
   }
 
@@ -690,6 +692,7 @@ export class SigningController {
   ) {
     this.setPublicSigningHeaders(res);
     const scope = `signing.passkey.enroll:${recipientId}`;
+    this.assertMailedCodeAllowed(user);
     try {
       await this.signingService.verifyPasskeyEnrollmentCode(
         recipientId,
@@ -709,6 +712,15 @@ export class SigningController {
       maxAge: STEP_UP_TTL_MS,
     });
     return { expiresAt };
+  }
+
+  // A mailed code would skip the authenticator app of an account that has one.
+  private assertMailedCodeAllowed(user: User) {
+    if (user.totpVerified) {
+      throw new ForbiddenException(
+        "Confirm with your password and authentication code",
+      );
+    }
   }
 
   /** Verify and persist a new signing passkey. */

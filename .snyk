@@ -17,7 +17,27 @@ ignore:
           Source fingerprints and frontend/test/fflate-security.test.mjs verify
           all six entry points. Builds fail if the guard is missing or altered.
           This exception covers the local patch, not the upstream npm artifact.
-        expires: "2026-11-25T00:00:00.000Z"
+        expires: "2027-01-07T00:00:00.000Z"
+
+  # ZIP64 entry count loop, refused by the same local guard.
+  SNYK-JS-FFLATE-23401432:
+    - "* > fflate@0.8.3":
+        reason: >
+          No fflate release fixes this loop. The local ZIP preflight refuses
+          ZIP64 locators, more than 1024 entries and a central directory that
+          does not end at the end record before unzipSync or unzip iterate.
+          frontend/test/fflate-security.test.mjs rejects the 98-byte ZIP64
+          count archive in all six entry points, sync and async.
+        expires: "2027-01-07T00:00:00.000Z"
+
+  # No pg-protocol release neutralizes NUL bytes in startup parameters.
+  SNYK-JS-PGPROTOCOL-23400642:
+    - "* > pg-protocol@1.15.0":
+        reason: >
+          This edition stores its data in SQLite through
+          @prisma/adapter-better-sqlite3. @prisma/adapter-pg and pg-protocol
+          are installed but never loaded, so no startup message is built.
+        expires: "2027-01-07T00:00:00.000Z"
 
   SNYK-JS-HIGHLIGHTJS-22744612:
     - "* > highlight.js@11.12.0":

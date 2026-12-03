@@ -3,8 +3,8 @@
   "@id": "https://github.com/Simthem/PrivCloud_Sharing/vex/2026-07-21",
   "author": "simthem <privcloud-sharing maintainer>",
   "role": "maintainer",
-  "timestamp": "2026-11-24T00:00:00+01:00",
-  "version": 10,
+  "timestamp": "2026-12-03T00:00:00+01:00",
+  "version": 11,
   "tooling": "manual review",
   "statements": [
     {
@@ -42,7 +42,7 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "pgx/v5 is a transitive dependency pulled into the Caddy build via the smallstep/certificates module (Caddy -> smallstep/certificates -> pgx). The vulnerable code paths are pgproto3.Backend.Receive and pgproto3.Bind.Decode, which implement the PostgreSQL wire protocol (frontend/backend message parsing). These functions are only invoked when a Go application acts as a PostgreSQL server or client using the pgx driver. In this image, Caddy is used exclusively as an HTTP/HTTPS reverse proxy -- it never opens any PostgreSQL connection, does not import pgproto3, and does not call any pgx function at runtime. The application backend (NestJS/Prisma) connects to PostgreSQL via its own Node.js driver (@prisma/client), completely independent from Go/pgx. Furthermore, exploiting CVE-2026-33815 requires a malicious PostgreSQL server sending crafted wire-protocol messages to trigger the out-of-bounds write, which is impossible since Caddy has no PostgreSQL interaction whatsoever. The Caddy binary is statically compiled (CGO_ENABLED=0) with -trimpath and stripped symbols; pgx object code may be linked but is dead code never reached at runtime. We pin pgx/v5@v5.9.2 to satisfy CVE-2026-33816 and GHSA-j88v-2chj-qfwx (separate, fixed vulnerabilities). CVE-2026-33815 has no upstream fix as of v5.9.2 (GO-2026-4771: 'all versions, no known fixed'). This VEX statement will be reviewed when a fixed pgx version is released."
+      "impact_statement": "pgx/v5 is a transitive dependency pulled into the Caddy build via the smallstep/certificates module (Caddy -> smallstep/certificates -> pgx). The vulnerable code paths are pgproto3.Backend.Receive and pgproto3.Bind.Decode, which implement the PostgreSQL wire protocol (frontend/backend message parsing). These functions are only invoked when a Go application acts as a PostgreSQL server or client using the pgx driver. In this image, Caddy is used exclusively as an HTTP/HTTPS reverse proxy -- it never opens any PostgreSQL connection, does not import pgproto3, and does not call any pgx function at runtime. The application backend (NestJS/Prisma) connects to PostgreSQL via its own Node.js driver (@prisma/client), completely independent from Go/pgx. Furthermore, exploiting CVE-2026-33815 requires a malicious PostgreSQL server sending crafted wire-protocol messages to trigger the out-of-bounds write, which is impossible since Caddy has no PostgreSQL interaction whatsoever. The Caddy binary is statically compiled (CGO_ENABLED=0) with -trimpath and stripped symbols. pgx object code may be linked but is dead code never reached at runtime. We pin pgx/v5@v5.9.2 to satisfy CVE-2026-33816 and GHSA-j88v-2chj-qfwx (separate, fixed vulnerabilities). CVE-2026-33815 has no upstream fix as of v5.9.2 (GO-2026-4771: 'all versions, no known fixed'). This VEX statement will be reviewed when a fixed pgx version is released."
     },
     {
       "vulnerability": {
@@ -294,7 +294,7 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "The affected operation is wchar_t input-stream extraction into std::bitset, implemented in the C++ <bitset> header. The final Docker stages import only libstdc++.so.6 and libgcc_s.so.1 from gcc-16 16.2.0-5, without the GCC 16 headers or compiler. Node 24.22.2 does not use wide-stream bitset extraction. The reviewed linux/amd64 runtime ELF files expose no bitset input-extraction instantiation; the bitset operation found in libvips is narrow-character output, outside this flaw. The three repositories pin identical Sharp/libvips and Argon2 amd64 artifacts. This assessment covers the shipped linux/amd64 runtime, not builder images, other architectures or arbitrary native extensions. Reassess when the Node/native dependency set or input-processing code changes. Upstream fix: https://gcc.gnu.org/cgit/gcc/commit/?id=5d419c69ce2e6b86d7da75f18736904885674219"
+      "impact_statement": "The affected operation is wchar_t input-stream extraction into std::bitset, implemented in the C++ <bitset> header. The final Docker stages import only libstdc++.so.6 and libgcc_s.so.1 from gcc-16 16.2.0-5, without the GCC 16 headers or compiler. Node 24.22.3 does not use wide-stream bitset extraction. The reviewed linux/amd64 runtime ELF files expose no bitset input-extraction instantiation. The bitset operation found in libvips is narrow-character output, outside this flaw. The three repositories pin identical Sharp/libvips and Argon2 amd64 artifacts. This assessment covers the shipped linux/amd64 runtime, not builder images, other architectures or arbitrary native extensions. Reassess when the Node/native dependency set or input-processing code changes. Upstream fix: https://gcc.gnu.org/cgit/gcc/commit/?id=5d419c69ce2e6b86d7da75f18736904885674219"
     },
     {
       "vulnerability": {
@@ -322,7 +322,7 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "libstdc++.so.6 exports std::from_chars, but none of the ELF files in the linux/amd64 image imports it. Node 24.22.2 and the native addons never reach the library implementation."
+      "impact_statement": "libstdc++.so.6 exports std::from_chars, but none of the ELF files in the linux/amd64 image imports it. Node 24.22.3 and the native addons never reach the library implementation."
     },
     {
       "vulnerability": {
@@ -351,7 +351,37 @@
       ],
       "status": "not_affected",
       "justification": "inline_mitigations_already_exist",
-      "impact_statement": "Only the fflate 0.8.3 copies patched by this repository are covered. scripts/patch-fflate.cjs verifies upstream source fingerprints and inserts a ZIP preflight before unzipSync and unzip allocate output or launch workers. The guard bounds each entry to 32 MiB, total extraction and input to 64 MiB, entry count to 1024 and asynchronous workers to four. All six distributed entry points are verified at installation and before frontend compilation, including cached Docker builders. frontend/test/fflate-security.test.mjs checks malicious size declarations without allocating them, normal ZIPs and streamed downloads. This does not assert that the upstream npm artifact is fixed. Reassess by 2026-11-25 and whenever the dependency version, guard, build hooks or extraction paths change."
+      "impact_statement": "Only the fflate 0.8.3 copies patched by this repository are covered. scripts/patch-fflate.cjs verifies upstream source fingerprints and inserts a ZIP preflight before unzipSync and unzip allocate output or launch workers. The guard bounds each entry to 32 MiB, total extraction and input to 64 MiB, entry count to 1024 and asynchronous workers to four. All six distributed entry points are verified at installation and before frontend compilation, including cached Docker builders. frontend/test/fflate-security.test.mjs checks malicious size declarations without allocating them, normal ZIPs and streamed downloads. This does not assert that the upstream npm artifact is fixed. Reassess by 2027-01-07 and whenever the dependency version, guard, build hooks or extraction paths change."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-142183",
+        "@id": "https://security.snyk.io/vuln/SNYK-JS-FFLATE-23401432",
+        "description": "fflate ZIP64 entry count drives the central directory loop"
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/fflate@0.8.3"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "inline_mitigations_already_exist",
+      "impact_statement": "Only the fflate 0.8.3 copies patched by this repository are covered. The ZIP preflight inserted by scripts/patch-fflate.cjs runs before unzipSync and unzip iterate the central directory. It refuses any ZIP64 locator, an entry count above 1024 or differing between its two fields, and a central directory that does not end at the end record, so a declared ZIP64 entry count never drives the loop. frontend/test/fflate-security.test.mjs rejects a 98-byte archive declaring 4294967295 ZIP64 entries in all six entry points, synchronously and asynchronously. The unpatched package blocks on it for minutes. This does not assert that the upstream npm artifact is fixed. Reassess by 2027-01-07 and whenever the dependency version, guard, build hooks or extraction paths change."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-142201",
+        "@id": "https://security.snyk.io/vuln/SNYK-JS-PGPROTOCOL-23400642",
+        "description": "pg-protocol StartupMessage parameters are not neutralized for NUL bytes"
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/pg-protocol@1.15.0"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "This edition stores its data in SQLite through @prisma/adapter-better-sqlite3, in the backend and in the seed. @prisma/adapter-pg and pg-protocol are installed but never loaded, so no PostgreSQL startup message is ever built. Reassess by 2027-01-07, when a fixed pg-protocol ships, or when the edition starts to connect to PostgreSQL."
     }
   ]
 }

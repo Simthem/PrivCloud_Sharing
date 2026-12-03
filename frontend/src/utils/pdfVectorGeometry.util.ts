@@ -20,6 +20,13 @@ const MIN_RULE_LENGTH = 18;
 const MIN_RECTANGLE_SIDE = 12;
 const CORNER_TOLERANCE = 2.5;
 
+// Path opcodes of the flattened constructPath buffer (pdf.js DrawOPS).
+const DRAW_MOVE_TO = 0;
+const DRAW_LINE_TO = 1;
+const DRAW_CURVE_TO = 2;
+const DRAW_QUADRATIC_CURVE_TO = 3;
+const DRAW_CLOSE_PATH = 4;
+
 const applyMatrix = (matrix: number[], x: number, y: number) => [
   matrix[0] * x + matrix[2] * y + matrix[4],
   matrix[1] * x + matrix[3] * y + matrix[5],
@@ -76,27 +83,13 @@ const boundsOf = (points: number[][]) => {
   };
 };
 
-/**
- * Read the page's vector artwork straight from the operator list, in viewport
- * coordinates. This replaces rasterising the page and guessing edges from dark
- * pixels: frames, table cells and signature rules are recovered exactly, page
- * rotation included, and the whole pass runs without a canvas.
- */
+/** Read the page's vector artwork straight from the operator list, in viewport coordinates. */
 export function extractVectorShapes(
   pdfjs: PdfjsModule,
   operatorList: OperatorList,
   baseTransform: number[],
 ): VectorShape[] {
   const { OPS, Util } = pdfjs;
-  const arity: Record<number, number> = {
-    [OPS.moveTo]: 2,
-    [OPS.lineTo]: 2,
-    [OPS.curveTo]: 6,
-    [OPS.curveTo2]: 4,
-    [OPS.curveTo3]: 4,
-    [OPS.closePath]: 0,
-    [OPS.rectangle]: 4,
-  };
 
   const shapes: VectorShape[] = [];
   const matrixStack: number[][] = [];
@@ -130,15 +123,20 @@ export function extractVectorShapes(
     } else if (operator === OPS.paintFormXObjectEnd) {
       matrix = matrixStack.pop() ?? baseTransform;
     } else if (operator === OPS.constructPath) {
-      const [pathOps, coordinates] = args as unknown as [
-        ArrayLike<number>,
-        ArrayLike<number>,
+      const [, buffers] = args as unknown as [
+        number,
+        [ArrayLike<number> | null] | null,
       ];
-      if (!pathOps || !coordinates) continue;
-      let cursor = 0;
+      const path = buffers?.[0];
+      if (!path) continue;
       let points: number[][] = [];
       let straight = true;
       const flush = () => {
+        const closedSegment =
+          points.length === 3 &&
+          points[0][0] === points[2][0] &&
+          points[0][1] === points[2][1];
+        if (closedSegment) points = points.slice(0, 2);
         if (straight && points.length >= 2) {
           if (points.length === 2 || isAxisAlignedQuad(points)) push(points);
         }
@@ -146,33 +144,25 @@ export function extractVectorShapes(
         straight = true;
       };
 
-      for (let step = 0; step < pathOps.length; step += 1) {
-        const pathOp = pathOps[step];
-        if (pathOp === OPS.rectangle) {
+      for (let cursor = 0; cursor < path.length; ) {
+        const drawOp = path[cursor++];
+        if (drawOp === DRAW_MOVE_TO) {
           flush();
-          const x = coordinates[cursor];
-          const y = coordinates[cursor + 1];
-          const width = coordinates[cursor + 2];
-          const height = coordinates[cursor + 3];
-          cursor += 4;
-          push([
-            [x, y],
-            [x + width, y],
-            [x + width, y + height],
-            [x, y + height],
-          ]);
-        } else if (pathOp === OPS.moveTo) {
-          flush();
-          points.push([coordinates[cursor], coordinates[cursor + 1]]);
+          points.push([path[cursor], path[cursor + 1]]);
           cursor += 2;
-        } else if (pathOp === OPS.lineTo) {
-          points.push([coordinates[cursor], coordinates[cursor + 1]]);
+        } else if (drawOp === DRAW_LINE_TO) {
+          points.push([path[cursor], path[cursor + 1]]);
           cursor += 2;
-        } else if (pathOp === OPS.closePath) {
+        } else if (drawOp === DRAW_CLOSE_PATH) {
           if (points.length > 0) points.push(points[0]);
-        } else {
+        } else if (drawOp === DRAW_CURVE_TO) {
           straight = false;
-          cursor += arity[pathOp] ?? 0;
+          cursor += 6;
+        } else if (drawOp === DRAW_QUADRATIC_CURVE_TO) {
+          straight = false;
+          cursor += 4;
+        } else {
+          break;
         }
       }
       flush();
@@ -189,11 +179,7 @@ const overlaps = (
   secondEnd: number,
 ) => Math.min(firstEnd, secondEnd) - Math.max(firstStart, secondStart);
 
-/**
- * Frames stroked as four independent segments never reach `extractVectorShapes`
- * as a rectangle. Pair the rules back into the box they outline so those
- * documents behave like the ones that emit a single closed path.
- */
+/** Frames stroked as four independent segments never reach `extractVectorShapes` as a rectangle. */
 export function recomposeRectangles(shapes: VectorShape[]): VectorShape[] {
   const horizontal = shapes
     .filter((shape) => shape.kind === "horizontal-rule")

@@ -20,6 +20,7 @@ import {
 } from "../../../utils/altcha.util";
 import { stringToTimespan, timespanToString } from "../../../utils/date.util";
 import FileSizeInput from "../../core/FileSizeInput";
+import useTranslate from "../../../hooks/useTranslate.hook";
 import TimespanInput from "../../core/TimespanInput";
 
 const PALETTE_OPTIONS = Object.keys(COLOR_PALETTES).map((name) => ({
@@ -59,6 +60,7 @@ const AdminConfigInput = ({
   configVariable: AdminConfig;
   updateConfigVariable: (_variable: UpdateConfig) => void;
 }) => {
+  const t = useTranslate();
   const form = useForm({
     initialValues: {
       stringValue: configVariable.value ?? configVariable.defaultValue,
@@ -114,6 +116,9 @@ const AdminConfigInput = ({
         (configVariable.obscured ? (
           <PasswordInput
             autoComplete="new-password"
+            placeholder={
+              configVariable.isSet ? t("admin.config.secret-set") : undefined
+            }
             style={{
               width: "100%",
             }}

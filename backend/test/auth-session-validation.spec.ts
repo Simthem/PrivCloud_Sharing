@@ -12,13 +12,15 @@ const config = {
   get: (key: string) => (key === "internal.jwtSecret" ? jwtSecret : undefined),
 };
 
+const webRequest = { cookies: {}, headers: {} } as never;
+
 testCase(
   "rejects access JWTs without a backing session identifier",
   async () => {
     const strategy = new JwtStrategy(config as never, {} as never);
 
     await assert.rejects(
-      () => strategy.validate({ sub: "user-1" }),
+      () => strategy.validate(webRequest, { sub: "user-1" }),
       UnauthorizedException,
     );
   },
@@ -40,7 +42,10 @@ testCase(
     const strategy = new JwtStrategy(config as never, prisma as never);
 
     assert.equal(
-      await strategy.validate({ sub: "user-1", refreshTokenId: "session-1" }),
+      await strategy.validate(webRequest, {
+        sub: "user-1",
+        refreshTokenId: "session-1",
+      }),
       expectedUser,
     );
     assert.deepEqual((query?.where as { id: string }).id, "user-1");
@@ -60,7 +65,10 @@ testCase("rejects REST access after the session row is revoked", async () => {
 
   await assert.rejects(
     () =>
-      strategy.validate({ sub: "user-1", refreshTokenId: "revoked-session" }),
+      strategy.validate(webRequest, {
+        sub: "user-1",
+        refreshTokenId: "revoked-session",
+      }),
     UnauthorizedException,
   );
 });

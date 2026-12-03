@@ -52,6 +52,7 @@ function service(
     },
     user: {
       findFirst: async () => account,
+      findUnique: async () => account,
       findMany: async () => (account ? [account] : []),
     },
   };
@@ -108,6 +109,7 @@ const account = (extra = {}) => ({
   isAdmin: false,
   totpVerified: false,
   emailVerifiedAt: new Date(),
+  emailVerificationSource: "EMAIL_LINK",
   ...extra,
 });
 
@@ -129,10 +131,27 @@ testCase("a vouched address joins the account that proved it", async () => {
   assert.equal(calls.signUps.length, 0);
 });
 
+testCase(
+  "an address proven through another provider joins at once",
+  async () => {
+    const { oauth, calls } = service(
+      account({ emailVerificationSource: null }),
+      true,
+      [{ userId: "existing", verifiedEmail: ADDRESS }],
+    );
+    const result = await oauth.signIn({ ...provider, email: ADDRESS }, "ip");
+    assert.deepEqual(result, { signedIn: "existing" });
+    assert.equal(calls.links, 1);
+    assert.equal(calls.mails.length, 0);
+  },
+);
+
 testCase("an unproven match waits for the mailed confirmation", async () => {
   for (const [existing, user] of [
     [account(), { unverifiedEmail: ADDRESS }],
     [account({ emailVerifiedAt: null }), { email: ADDRESS }],
+    // Marked verified by the no-SMTP exemption, never proven.
+    [account({ emailVerificationSource: null }), { email: ADDRESS }],
   ] as const) {
     const { oauth, calls } = service(existing);
     assert.match(

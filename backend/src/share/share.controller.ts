@@ -48,6 +48,7 @@ import {
 } from "./anonymous-share-session.util";
 import { ShareCryptoEventDTO } from "./dto/shareCryptoEvent.dto";
 import { UpdateWrappedShareKeyDTO } from "./dto/wrappedShareKey.dto";
+import { BridgeUploadTokenDTO, CompleteShareDTO } from "./dto/shareActions.dto";
 import {
   SHARE_DEK_V1,
   isShareDekReadEnabled,
@@ -269,7 +270,7 @@ export class ShareController {
   async complete(
     @Param("id", SafeIdPipe) id: string,
     @Req() request: Request,
-    @Body() body?: { e2eKey?: string },
+    @Body() body: CompleteShareDTO,
   ) {
     const { reverse_share_token } = request.cookies;
     return new CompletedShareDTO().from(
@@ -291,7 +292,7 @@ export class ShareController {
   async createBridgeUploadToken(
     @Param("id", SafeIdPipe) id: string,
     @GetUser() user: User,
-    @Body() body?: { label?: string },
+    @Body() body: BridgeUploadTokenDTO,
   ) {
     if (!user) throw new UnauthorizedException();
     return this.bridgeUploadTokenService.createToken(id, user.id, body?.label);

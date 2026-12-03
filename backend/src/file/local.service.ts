@@ -589,6 +589,18 @@ export class LocalFileService {
     }
 
     await this.prisma.file.delete({ where: { id: fileId } });
+    // The archive and upload leftovers would still hold the removed content.
+    await this.prisma.share.update({
+      where: { id: shareId },
+      data: { isZipReady: false },
+    });
+    for (const leftover of [
+      "archive.zip",
+      "archive.zip.partial",
+      `${fileId}.tmp-chunk`,
+    ]) {
+      await fs.rm(this.resolveSharePath(shareId, leftover), { force: true });
+    }
     this.logger.debug(
       `File deleted: share=redacted fileId=${fileMetaData.id} size=${fileMetaData.size}`,
     );

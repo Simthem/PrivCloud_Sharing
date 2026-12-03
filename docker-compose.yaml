@@ -64,6 +64,8 @@ services:
       # - S3_DIRECT_BROWSER_UPLOAD_ADDRESSING_MODE=path
       # Public URL of the application
       - APP_URL=https://your-domain.example.com
+      # Certificate bundle (PEM) of a private authority for your SMTP relay.
+      # - SMTP_TLS_CA_FILE=/opt/app/backend/data/secrets/smtp-ca.pem
       # -- PDF PAdES Signing Certificate --
       - SIGNING_CERTIFICATE_PATH=/opt/app/backend/data/signing/certificate.p12
       - SIGNING_CERTIFICATE_PASSWORD=XXXXXXXXXX

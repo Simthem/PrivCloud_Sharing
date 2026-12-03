@@ -1,3 +1,8 @@
+import {
+  activeTeamRotationStatuses,
+  canCancelTeamRotation,
+  cancellableTeamRotation,
+} from "./teamRotationSafety.util";
 import { accountEmailExists } from "src/user/account-email.util";
 import { takeWriteLock } from "src/prisma/write-lock.util";
 import {
@@ -39,6 +44,11 @@ import { FileService } from "src/file/file.service";
 import { TeamNotificationService } from "src/teamNotification/teamNotification.service";
 import { TeamExternalService } from "src/teamExternal/team-external.service";
 import { NEVER_EXPIRES_CUTOFF_DATE } from "src/utils/date.util";
+import {
+  localizedSubject,
+  localizedText,
+  mailLanguageOf,
+} from "src/email/mailLanguage.util";
 import {
   ACTIVITY_ROTATION_ID_SEPARATOR,
   activityIdPrefixes,
@@ -1009,38 +1019,34 @@ export class TeamService {
       throw new ForbiddenException("Not a team member");
     }
 
-    await this.prisma.teamMember.update({
-      where: { id: member.id },
-      data: {
-        wrappedTeamKey: null,
-        teamKeyVersion: 0,
-        teamKeyUpdatedAt: null,
-      },
-    });
-
-    const orphaned = await this.prisma.teamKeyRotation.findMany({
-      where: {
-        teamId,
-        startedById: userId,
-        status: { in: ["PREPARING", "REENCRYPTING", "PAUSED"] },
-      },
-      select: { id: true, processedFiles: true },
-    });
-    for (const rotation of orphaned) {
-      await this.prisma.teamKeyRotation.update({
-        where: { id: rotation.id },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.teamKeyRotation.updateMany({
+        where: { ...cancellableTeamRotation, teamId, startedById: userId },
+        data: { status: "CANCELLED", completedAt: new Date() },
+      });
+      const rotation = await tx.teamKeyRotation.findFirst({
+        where: {
+          teamId,
+          startedById: userId,
+          status: { in: activeTeamRotationStatuses },
+        },
+        select: { id: true },
+      });
+      if (rotation) {
+        throw new ConflictException(
+          "Restore your personal key and resume the Team rotation before clearing your Team key",
+          "team_rotation_recovery_required",
+        );
+      }
+      await tx.teamMember.update({
+        where: { id: member.id },
         data: {
-          status: "CANCELLED",
-          completedAt: new Date(),
-          errorMessage:
-            "Abandoned: the initiator's personal key is gone" +
-            (rotation.processedFiles > 0
-              ? ` -- ${rotation.processedFiles} file(s) were already re-encrypted with the new key and can no longer be opened`
-              : ""),
+          wrappedTeamKey: null,
+          teamKeyVersion: 0,
+          teamKeyUpdatedAt: null,
         },
       });
-    }
-
+    });
     const actor = await this.prisma.user.findUnique({ where: { id: userId } });
     await this.logAccess(teamId, "KEY_REVOKED", actor?.email || userId, {
       actorName: actor?.username,
@@ -1391,9 +1397,9 @@ export class TeamService {
     const canCancel =
       !!active &&
       ["OWNER", "ADMIN"].includes(member.role) &&
-      (active.startedById === userId
-        ? active.processedFiles === 0
-        : await this.isRotationOrphaned(teamId, active));
+      canCancelTeamRotation(active) &&
+      (active.startedById === userId ||
+        (await this.isRotationOrphaned(teamId, active)));
 
     return {
       policy: {
@@ -1499,17 +1505,47 @@ export class TeamService {
       0,
     );
 
-    const rotation = await this.prisma.teamKeyRotation.create({
-      data: {
-        teamId,
-        fromVersion: team.keyVersion,
-        toVersion: team.keyVersion + 1,
-        status: "PREPARING",
-        reason: dto.reason || "MANUAL",
-        startedById: userId,
-        initiatorWrappedKey: dto.newWrappedTeamKey,
-        totalFiles,
-      },
+    const rotation = await this.prisma.$transaction(async (tx) => {
+      await takeWriteLock(tx);
+      const current = await tx.team.findUnique({ where: { id: teamId } });
+      const caller = await tx.teamMember.findUnique({
+        where: { userId_teamId: { userId, teamId } },
+      });
+      if (
+        !current ||
+        !caller?.isActive ||
+        !["OWNER", "ADMIN"].includes(caller.role) ||
+        !caller.wrappedTeamKey ||
+        caller.teamKeyVersion !== current.keyVersion ||
+        current.keyVersion !== team.keyVersion
+      ) {
+        throw new ConflictException(
+          "Team membership or key changed, refresh before starting the rotation",
+        );
+      }
+      const inProgress = await tx.teamKeyRotation.findFirst({
+        where: {
+          teamId,
+          status: { in: ["PREPARING", "REENCRYPTING", "PAUSED"] },
+        },
+      });
+      if (inProgress)
+        throw new ConflictException(
+          "A Team key rotation is already in progress",
+        );
+      return tx.teamKeyRotation.create({
+        data: {
+          teamId,
+          fromVersion: team.keyVersion,
+          toVersion: team.keyVersion + 1,
+          status: "PREPARING",
+          reason: dto.reason || "MANUAL",
+          startedById: userId,
+          initiatorWrappedKey: dto.newWrappedTeamKey,
+          contentRewriteStarted: false,
+          totalFiles,
+        },
+      });
     });
 
     return {
@@ -1817,8 +1853,12 @@ export class TeamService {
       completed.add(file.id);
     }
 
-    const updated = await this.prisma.teamKeyRotation.update({
-      where: { id: rotation.id },
+    const written = await this.prisma.teamKeyRotation.updateMany({
+      where: {
+        id: rotation.id,
+        status: rotation.status,
+        completedFileIds: rotation.completedFileIds,
+      },
       data: {
         completedFileIds: JSON.stringify([...completed]),
         processedFiles: completed.size,
@@ -1826,6 +1866,14 @@ export class TeamService {
         status: dto.status || "REENCRYPTING",
         errorMessage: dto.errorMessage,
       },
+    });
+    if (written.count !== 1) {
+      throw new ConflictException(
+        "Rotation progress changed, reload and resume it",
+      );
+    }
+    const updated = await this.prisma.teamKeyRotation.findUniqueOrThrow({
+      where: { id: rotation.id },
     });
     return {
       ...updated,
@@ -2039,21 +2087,23 @@ export class TeamService {
           "Only the rotation initiator can cancel it",
         );
       }
-    } else if (rotation.processedFiles > 0) {
-      throw new ConflictException(
-        "A rotation that already changed files must be resumed, not cancelled",
-      );
     }
-    await this.prisma.teamKeyRotation.update({
-      where: { id: rotation.id },
+    const cancelled = await this.prisma.teamKeyRotation.updateMany({
+      where: { ...cancellableTeamRotation, id: rotation.id, teamId },
       data: { status: "CANCELLED", completedAt: new Date() },
     });
+    if (cancelled.count !== 1) {
+      throw new ConflictException(
+        "Only an active Team rotation with untouched contents can be cancelled",
+        "team_rotation_recovery_required",
+      );
+    }
     return { cancelled: true };
   }
 
   /**
    * Another administrator may clear a rotation its initiator can no longer
-   * finish, or one left untouched, so rotations are never blocked for good.
+   * finish when the rotation has left contents untouched.
    */
   private async isRotationOrphaned(
     teamId: string,
@@ -2077,7 +2127,7 @@ export class TeamService {
       include: {
         members: {
           where: { isActive: true, role: { in: ["OWNER", "ADMIN"] } },
-          include: { user: { select: { email: true } } },
+          include: { user: { select: { email: true, language: true } } },
         },
         keyRotations: {
           where: { status: { in: ["PREPARING", "REENCRYPTING", "PAUSED"] } },
@@ -2105,18 +2155,24 @@ export class TeamService {
       let delivered = false;
       for (const member of team.members) {
         try {
+          const language = mailLanguageOf(member.user.language);
+          const due = now >= dueAt;
           await this.emailService.sendMail(
             member.user.email,
-            `Rotation de clé E2E de votre équipe ${now >= dueAt ? "requise" : "à prévoir"} / Team E2E key rotation ${now >= dueAt ? "required" : "coming up"}`,
-            `La clé E2E de votre équipe doit être renouvelée au plus tard le ${dueAt.toLocaleDateString("fr-FR")}.
+            localizedSubject(
+              language,
+              `Rotation de clé E2E de votre équipe ${due ? "requise" : "à prévoir"}`,
+              `Team E2E key rotation ${due ? "required" : "coming up"}`,
+            ),
+            localizedText(
+              language,
+              `La clé E2E de votre équipe doit être renouvelée au plus tard le ${dueAt.toLocaleDateString("fr-FR")}.
 
-Connectez-vous avec un compte owner/admin disposant de la clé Team actuelle pour lancer la rotation assistée. Le serveur n'accède jamais à la clé en clair.
-
----
-
-Your team's E2E key must be renewed by ${dueAt.toLocaleDateString("en-GB")}.
+Connectez-vous avec un compte owner/admin disposant de la clé Team actuelle pour lancer la rotation assistée. Le serveur n'accède jamais à la clé en clair.`,
+              `Your team's E2E key must be renewed by ${dueAt.toLocaleDateString("en-GB")}.
 
 Sign in with an owner or admin account holding the current Team key to start the guided rotation. The server never has access to the plaintext key.`,
+            ),
           );
           delivered = true;
           sent++;
@@ -3015,6 +3071,7 @@ Sign in with an owner or admin account holding the current Team key to start the
         id: { in: dto.fileIds },
         share: { teamFolderId: folderId },
       },
+      select: { id: true },
     });
     if (files.length !== dto.fileIds.length) {
       throw new BadRequestException("Some files do not belong to this folder");
@@ -3024,6 +3081,7 @@ Sign in with an owner or admin account holding the current Team key to start the
     const memberIds = dto.members.map((m) => m.memberId);
     const members = await this.prisma.teamMember.findMany({
       where: { id: { in: memberIds }, teamId, isActive: true },
+      select: { id: true, userId: true },
     });
     if (members.length !== memberIds.length) {
       throw new BadRequestException("Some members do not belong to this team");
@@ -3033,63 +3091,75 @@ Sign in with an owner or admin account holding the current Team key to start the
     // - NONE: delete the FileAccess (revert to folder defaults)
     // - DENY: explicitly block access regardless of folder permissions
     // - READ/WRITE/ADMIN: grant that level of access
-    const toDelete = dto.members.filter((m) => m.permission === "NONE");
-    const toUpsert = dto.members.filter((m) => m.permission !== "NONE");
-    const deleteMemberIds = toDelete.map((m) => m.memberId);
+    const deleteMemberIds = dto.members
+      .filter(({ permission }) => permission === "NONE")
+      .map(({ memberId }) => memberId);
+    const overrides = dto.members
+      .filter(({ permission }) => permission !== "NONE")
+      .map((member) => ({
+        memberId: member.memberId,
+        permission: member.permission,
+        canRequestSignature:
+          typeof member.canRequestSignature === "boolean"
+            ? member.canRequestSignature
+            : member.permission !== "READ",
+        canShareE2E:
+          typeof member.canShareE2E === "boolean"
+            ? member.canShareE2E
+            : member.permission === "WRITE" || member.permission === "ADMIN",
+      }));
+    const revokedMemberIds = new Set(
+      dto.members
+        .filter(
+          ({ permission }) => permission === "NONE" || permission === "DENY",
+        )
+        .map(({ memberId }) => memberId),
+    );
+    const revokedUserIds = members
+      .filter(({ id }) => revokedMemberIds.has(id))
+      .map(({ userId }) => userId);
 
-    const deleteOps =
-      toDelete.length > 0
-        ? dto.fileIds.map((fileId) =>
-            this.prisma.fileAccess.deleteMany({
-              where: { fileId, memberId: { in: deleteMemberIds } },
-            }),
-          )
-        : [];
+    // Each row uses six bind parameters. Prepare statements before taking
+    // SQLite's writer lock and stay below its historical 999-parameter limit.
+    const rowsPerStatement = 150;
+    const statements: Prisma.Sql[] = [];
+    let rows: Prisma.Sql[] = [];
+    for (const fileId of dto.fileIds) {
+      for (const rule of overrides) {
+        rows.push(
+          Prisma.sql`(${randomUUID()}, ${rule.memberId}, ${fileId}, ${rule.permission},
+            ${rule.canRequestSignature}, ${rule.canShareE2E})`,
+        );
+        if (rows.length >= rowsPerStatement) {
+          statements.push(Prisma.join(rows));
+          rows = [];
+        }
+      }
+    }
+    if (rows.length > 0) statements.push(Prisma.join(rows));
 
-    const upsertOps = dto.fileIds.flatMap((fileId) =>
-      toUpsert.map((m) => {
-        const canReqSig =
-          typeof m.canRequestSignature === "boolean"
-            ? m.canRequestSignature
-            : m.permission !== "READ";
-        const canE2E =
-          typeof m.canShareE2E === "boolean"
-            ? m.canShareE2E
-            : m.permission === "WRITE" || m.permission === "ADMIN";
-        return this.prisma.fileAccess.upsert({
-          where: { memberId_fileId: { memberId: m.memberId, fileId } },
-          create: {
-            memberId: m.memberId,
-            fileId,
-            permission: m.permission,
-            canRequestSignature: canReqSig,
-            canShareE2E: canE2E,
-          },
-          update: {
-            permission: m.permission,
-            canRequestSignature: canReqSig,
-            canShareE2E: canE2E,
+    await this.prisma.$transaction(async (tx) => {
+      if (deleteMemberIds.length > 0) {
+        await tx.fileAccess.deleteMany({
+          where: {
+            fileId: { in: dto.fileIds },
+            memberId: { in: deleteMemberIds },
           },
         });
-      }),
-    );
-
-    await this.prisma.$transaction([...deleteOps, ...upsertOps]);
-
-    // SECURITY: Revoke E2EE grants for members whose access was set to NONE or DENY
-    const revokedMembers = dto.members.filter(
-      (m) => m.permission === "NONE" || m.permission === "DENY",
-    );
-    if (revokedMembers.length > 0 && dto.fileIds.length > 0) {
-      const revokedMemberIds = revokedMembers.map((m) => m.memberId);
-      // Resolve userIds from memberIds
-      const resolvedMembers = await this.prisma.teamMember.findMany({
-        where: { id: { in: revokedMemberIds } },
-        select: { userId: true },
-      });
-      const revokedUserIds = resolvedMembers.map((m) => m.userId);
+      }
+      for (const values of statements) {
+        await tx.$executeRaw`
+          INSERT INTO "FileAccess" ("id", "memberId", "fileId", "permission",
+            "canRequestSignature", "canShareE2E")
+          VALUES ${values}
+          ON CONFLICT ("memberId", "fileId") DO UPDATE SET
+            "permission" = excluded."permission",
+            "canRequestSignature" = excluded."canRequestSignature",
+            "canShareE2E" = excluded."canShareE2E"
+        `;
+      }
       if (revokedUserIds.length > 0) {
-        await this.prisma.accessGrant.updateMany({
+        await tx.accessGrant.updateMany({
           where: {
             userId: { in: revokedUserIds },
             fileId: { in: dto.fileIds },
@@ -3098,7 +3168,7 @@ Sign in with an owner or admin account holding the current Team key to start the
           data: { status: "REVOKED", revokedAt: new Date() },
         });
       }
-    }
+    });
 
     // Log activity
     const actor = await this.prisma.user.findUnique({ where: { id: userId } });

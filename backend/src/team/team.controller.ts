@@ -42,6 +42,11 @@ import {
   RotateTeamActivityNamesDTO,
   RotateTeamMetadataDTO,
   SetTeamProfileDTO,
+  ConfirmNameDTO,
+  MemberPermissionsDTO,
+  RenameFolderDTO,
+  TeamPreferencesDTO,
+  WrappedTeamKeyDTO,
 } from "./dto/team.dto";
 
 @Controller("teams")
@@ -151,10 +156,13 @@ export class TeamController {
 
   @Patch("admin/:teamId/max-members")
   @UseGuards(JwtGuard, AdministratorGuard)
-  adminSetMaxMembers(
+  async adminSetMaxMembers(
     @Param("teamId") teamId: string,
     @Body() dto: AdminSetMaxMembersDTO,
+    @GetUser() admin: User,
+    @Req() request: Request,
   ) {
+    await this.stepUp.consume(request, admin, `team.update:${teamId}`);
     return this.teamService.adminSetTeamMaxMembers(teamId, dto.maxMembers);
   }
 
@@ -166,7 +174,13 @@ export class TeamController {
 
   @Patch("admin/:teamId")
   @UseGuards(JwtGuard, AdministratorGuard)
-  adminUpdateTeam(@Param("teamId") teamId: string, @Body() dto: UpdateTeamDTO) {
+  async adminUpdateTeam(
+    @Param("teamId") teamId: string,
+    @Body() dto: UpdateTeamDTO,
+    @GetUser() admin: User,
+    @Req() request: Request,
+  ) {
+    await this.stepUp.consume(request, admin, `team.update:${teamId}`);
     return this.teamService.adminUpdateTeam(teamId, dto);
   }
 
@@ -204,7 +218,7 @@ export class TeamController {
   adminUpdateFolder(
     @Param("teamId") teamId: string,
     @Param("folderId") folderId: string,
-    @Body() body: { name?: string },
+    @Body() body: RenameFolderDTO,
   ) {
     return this.teamService.adminUpdateFolder(teamId, folderId, body);
   }
@@ -267,7 +281,7 @@ export class TeamController {
   @Throttle({ default: { limit: 2, ttl: 86400 } })
   deleteTeam(
     @Param("teamId") teamId: string,
-    @Body() body: { confirmationName?: string },
+    @Body() body: ConfirmNameDTO,
     @GetUser() user: User,
   ) {
     return this.teamService.deleteTeam(teamId, user.id, body.confirmationName);
@@ -318,7 +332,7 @@ export class TeamController {
   @UseGuards(JwtGuard)
   acceptInvitation(
     @Param("token") token: string,
-    @Body() body: { wrappedTeamKey?: string; keyVersion?: number },
+    @Body() body: WrappedTeamKeyDTO,
     @GetUser() user: User,
   ) {
     return this.teamService.acceptInvitation(
@@ -343,7 +357,7 @@ export class TeamController {
   @UseGuards(JwtGuard)
   setTeamKey(
     @Param("teamId") teamId: string,
-    @Body() body: { wrappedTeamKey: string; keyVersion?: number },
+    @Body() body: WrappedTeamKeyDTO,
     @GetUser() user: User,
   ) {
     return this.teamService.setTeamKey(
@@ -535,12 +549,7 @@ export class TeamController {
   updateMemberPermissions(
     @Param("teamId") teamId: string,
     @Param("memberId") memberId: string,
-    @Body()
-    dto: {
-      canViewActivity?: boolean;
-      canViewSignatures?: boolean;
-      pushNotifMode?: string;
-    },
+    @Body() dto: MemberPermissionsDTO,
     @GetUser() user: User,
   ) {
     return this.teamService.updateMemberPermissions(
@@ -556,7 +565,7 @@ export class TeamController {
   @Throttle({ default: { limit: 10, ttl: 60 } })
   updateMyPreferences(
     @Param("teamId") teamId: string,
-    @Body() dto: { pushNotifMode?: string },
+    @Body() dto: TeamPreferencesDTO,
     @GetUser() user: User,
   ) {
     return this.teamService.updateMyPreferences(teamId, dto, user.id);
@@ -628,7 +637,7 @@ export class TeamController {
   deleteFolder(
     @Param("teamId") teamId: string,
     @Param("folderId") folderId: string,
-    @Body() body: { confirmationName?: string },
+    @Body() body: ConfirmNameDTO,
     @GetUser() user: User,
   ) {
     return this.teamService.deleteFolder(

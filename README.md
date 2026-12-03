@@ -308,7 +308,7 @@ docker compose up -d
 The default `Dockerfile` uses OpenSSL/Node builder cache images pinned by
 registry manifest digest. The cache registry for this repository is
 `simthem/privcloud-sharing`. Refresh the caches from `Dockerfile.full-build`, whose
-exported stages contain verified OpenSSL 3.5.9 LTS and Node.js 24.22.2 builds
+exported stages contain verified OpenSSL 3.5.9 LTS and Node.js 24.22.3 builds
 and upgraded Debian packages:
 
 ```bash
@@ -329,6 +329,12 @@ trivy image --scanners vuln simthem/privcloud-sharing:node-builder-cache
 start from clean Debian stages, without the compiler dependencies. The Node
 cache includes its shared OpenSSL libraries and checks its version and linkage.
 Rebuild the exported stages without cache to refresh Debian security updates.
+
+For a local build with an already loaded Node builder cache, map the pinned
+reference to it with
+`--build-context simthem/privcloud-sharing:node-builder-cache@sha256:<NODE_BUILDER_SHA256>=docker-image://privcloud-node-builder:24.22.3-local`.
+The Dockerfile checks the Node and OpenSSL versions and shared-library paths.
+For a release build, set the reference to the verified registry manifest digest.
 
 After reviewing the scans and publishing the two cache images, retrieve their
 **registry manifest digests** with `docker buildx imagetools inspect`. Update

@@ -46,6 +46,8 @@ model User {
   // automatic exemption (no SMTP, bootstrap), which proves nothing and is not
   // accepted as an identity proof by the reinforced signature.
   emailVerificationSource            String?
+  // Language of the account's mails (fr or en), unknown until it uses the site.
+  language                           String?
   emailVerificationDeletionStartedAt DateTime?
   emailVerificationTokens            EmailVerificationToken[]
   emailChangeRequest                 EmailChangeRequest?
@@ -1187,6 +1189,7 @@ model TeamAuditReport {
 
 // A resumable client-side Team key rotation. Only wrapped key material is stored.
 model TeamKeyRotation {
+  contentRewriteStarted Boolean?
   // Ciphertext replacements staged until the new team key is committed.
   encryptedMetadataUpdates String?
 

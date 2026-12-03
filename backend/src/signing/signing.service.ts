@@ -256,6 +256,14 @@ export class SigningService {
         throw new NotFoundException("Share not found or access denied");
       }
 
+      if (share.teamFolderId) {
+        await this.assertTeamSignatureRight(
+          user.id,
+          share.teamFolderId,
+          dto.fileId,
+        );
+      }
+
       file = share.files.find((f) => f.id === dto.fileId);
       if (!file) {
         throw new NotFoundException("File not found in this share");
@@ -511,6 +519,47 @@ export class SigningService {
   }
 
   /** Get signature documents created by a user. */
+  // A Team folder share keeps the Team's rules whatever page asks for the
+  // signature: a refusal on the file wins over being its uploader.
+  private async assertTeamSignatureRight(
+    userId: string,
+    folderId: string,
+    fileId?: string,
+  ) {
+    const folder = await this.prisma.teamFolder.findUnique({
+      where: { id: folderId },
+      select: { teamId: true },
+    });
+    const membership =
+      folder &&
+      (await this.prisma.teamMember.findFirst({
+        where: { teamId: folder.teamId, userId, isActive: true },
+      }));
+    if (!membership) {
+      throw new ForbiddenException("You are not an active member of this team");
+    }
+    if (membership.role === "OWNER" || membership.role === "ADMIN") return;
+    const fileRule = fileId
+      ? await this.prisma.fileAccess.findUnique({
+          where: { memberId_fileId: { memberId: membership.id, fileId } },
+        })
+      : null;
+    const rule =
+      fileRule ??
+      (await this.prisma.teamFolderAccess.findFirst({
+        where: { memberId: membership.id, folderId },
+      }));
+    if (
+      !rule ||
+      ["NONE", "DENY"].includes(rule.permission) ||
+      !rule.canRequestSignature
+    ) {
+      throw new ForbiddenException(
+        "You do not have permission to request signatures in this folder",
+      );
+    }
+  }
+
   async getMyDocuments(userId: string) {
     const docs = await this.prisma.signatureDocument.findMany({
       where: { creatorId: userId },
@@ -2931,12 +2980,18 @@ export class SigningService {
         },
       }),
     );
+    // An unassigned request needs an address the account has proven, not
+    // the automatic exemption of an instance without SMTP.
+    const provenEmail =
+      recipient && !recipient.userId
+        ? await provenAccountEmail(this.prisma, user.id)
+        : null;
     const ownsRecipient =
       !!recipient &&
       (recipient.userId
         ? recipient.userId === user.id
-        : !!user.emailVerifiedAt &&
-          recipient.email.toLowerCase() === user.email.toLowerCase());
+        : !!provenEmail &&
+          recipient.email.toLowerCase() === provenEmail.toLowerCase());
     if (!recipient || !ownsRecipient) {
       throw new NotFoundException("Signing request not found");
     }

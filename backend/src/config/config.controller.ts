@@ -35,6 +35,7 @@ import UpdateConfigDTO from "./dto/updateConfig.dto";
 import { LogoService } from "./logo.service";
 import { LOGO_UPLOAD_OPTIONS } from "./logo-upload.config";
 import { NoCacheInterceptor } from "./interceptor/no-cache.interceptor";
+import { withoutObscuredValues } from "./obscuredValues.util";
 
 // Settings an administrator may change without confirming their identity.
 const UNCONFIRMED_CONFIG_CATEGORIES = [
@@ -83,7 +84,7 @@ export class ConfigController {
   @UseGuards(JwtGuard, AdministratorGuard)
   async getByCategory(@Param("category") category: string) {
     return new AdminConfigDTO().fromList(
-      await this.configService.getByCategory(category),
+      withoutObscuredValues(await this.configService.getByCategory(category)),
     );
   }
 
@@ -94,6 +95,8 @@ export class ConfigController {
     @GetUser() admin: User,
     @Req() request: Request,
   ) {
+    // A refused value must not spend the identity confirmation.
+    await this.configService.validateUpdates(data);
     // Addresses, sign-in providers, the directory, mail delivery and the
     // security policy decide who gets into which account.
     if (
@@ -108,7 +111,7 @@ export class ConfigController {
       await this.stepUp.consume(request, admin, "config.update");
     }
     return new AdminConfigDTO().fromList(
-      await this.configService.updateMany(data),
+      withoutObscuredValues(await this.configService.updateMany(data)),
     );
   }
 

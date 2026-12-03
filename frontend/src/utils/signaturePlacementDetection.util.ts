@@ -100,7 +100,7 @@ const textItemBox = (
 
 const widgetPlacement = (
   annotations: unknown[],
-  viewport: { convertToViewportRectangle: (_rect: number[]) => number[] },
+  viewport: { convertToViewportPoint: (_x: number, _y: number) => number[] },
 ) => {
   for (const annotation of annotations) {
     if (
@@ -131,8 +131,16 @@ const widgetPlacement = (
     ) {
       continue;
     }
-    const [firstX, firstY, secondX, secondY] =
-      viewport.convertToViewportRectangle(candidate.rect as number[]);
+    const [rectLeft, rectBottom, rectRight, rectTop] =
+      candidate.rect as number[];
+    const [firstX, firstY] = viewport.convertToViewportPoint(
+      rectLeft,
+      rectBottom,
+    );
+    const [secondX, secondY] = viewport.convertToViewportPoint(
+      rectRight,
+      rectTop,
+    );
     const box = {
       left: Math.min(firstX, secondX),
       top: Math.min(firstY, secondY),
@@ -162,12 +170,13 @@ export async function detectSignaturePlacement(
   if (typeof window !== "undefined") {
     pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   }
-  const pdf = await pdfjs.getDocument({
+  const task = pdfjs.getDocument({
     data: new Uint8Array(pdfBytes.slice(0)),
     // Text positions need no glyph outlines: the missing standard font
     // data only matters to rendering, so its warnings are left out.
     verbosity: pdfjs.VerbosityLevel.ERRORS,
-  }).promise;
+  });
+  const pdf = await task.promise;
 
   const preferredWidth = DEFAULT_SIGNATURE_FIELD_MM.width * POINTS_PER_MM;
   const preferredHeight = DEFAULT_SIGNATURE_FIELD_MM.height * POINTS_PER_MM;
@@ -234,6 +243,6 @@ export async function detectSignaturePlacement(
     }
     return best;
   } finally {
-    await pdf.destroy();
+    await task.destroy();
   }
 }

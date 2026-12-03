@@ -55,6 +55,22 @@ function archive(count = 1, level = 6, name) {
   }
   return bytes;
 }
+function zip64CountArchive() {
+  const bytes = new Uint8Array(98);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x06064b50, true);
+  view.setBigUint64(4, 44n, true);
+  view.setUint32(24, 0xffffffff, true);
+  view.setUint32(32, 0xffffffff, true);
+  view.setUint32(48, 100000, true);
+  view.setUint32(56, 0x07064b50, true);
+  view.setUint32(72, 1, true);
+  view.setUint32(76, 0x06054b50, true);
+  view.setUint16(84, 0xffff, true);
+  view.setUint16(86, 0xffff, true);
+  view.setUint32(92, 0xffffffff, true);
+  return bytes;
+}
 function declared(bytes, expanded) {
   bytes = bytes.slice();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -300,6 +316,22 @@ test("entry count and archive input budgets are enforced before iteration or out
   assert.deepEqual(allocations, []);
 });
 
+test("a ZIP64 entry count cannot drive the central directory loop", async () => {
+  const bytes = zip64CountArchive();
+  for (const [filename, api] of cases) {
+    assert.throws(
+      () => api.unzipSync(bytes),
+      /ZIP extraction exceeds limits/,
+      filename,
+    );
+    await assert.rejects(
+      asyncUnzip(api, bytes),
+      /ZIP extraction exceeds limits/,
+      filename,
+    );
+  }
+});
+
 test("ZIP creation remains streamed beyond the extraction limits", () => {
   let total = 0,
     final = false,
@@ -390,6 +422,12 @@ test("scanner exceptions cover only the reviewed fflate version and expire toget
   assert.ok(Number.isFinite(Date.parse(rule.expires)));
   assert.match(rule.reason, /all six entry points/);
   assert.match(rule.reason, /not the upstream npm artifact/);
+  const loopRules = policies.map(
+    (policy) => policy.ignore["SNYK-JS-FFLATE-23401432"],
+  );
+  assert.deepEqual(loopRules[0], loopRules[1]);
+  assert.deepEqual(Object.keys(loopRules[0][0]), ["* > fflate@0.8.3"]);
+  assert.equal(loopRules[0][0]["* > fflate@0.8.3"].expires, rule.expires);
 });
 
 test("runtime images carry the version-scoped VEX with the local mitigation", () => {
@@ -430,6 +468,14 @@ test("runtime images carry the version-scoped VEX with the local mitigation", ()
     "* > fflate@0.8.3"
   ].expires.slice(0, 10);
   assert.ok(statement.impact_statement.includes(`Reassess by ${expiry}`));
+  const loop = document.statements.filter(
+    (item) => item.vulnerability.name === "CVE-2026-142183",
+  );
+  assert.equal(loop.length, 1);
+  assert.deepEqual(loop[0].products, statement.products);
+  assert.equal(loop[0].status, "not_affected");
+  assert.equal(loop[0].justification, "inline_mitigations_already_exist");
+  assert.ok(loop[0].impact_statement.includes(`Reassess by ${expiry}`));
   for (const name of ["Dockerfile", "Dockerfile.full-build"]) {
     const runtime = readFileSync(path.join(root, "..", name), "utf8").split(
       " AS runner\n",

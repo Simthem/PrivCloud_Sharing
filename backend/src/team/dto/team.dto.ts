@@ -364,3 +364,47 @@ export class CreateGuestLinkDTO {
   @MaxLength(128)
   password?: string;
 }
+
+export class RenameFolderDTO {
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  name?: string;
+}
+
+export class ConfirmNameDTO {
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  confirmationName?: string;
+}
+
+export class WrappedTeamKeyDTO {
+  @IsOptional()
+  @IsString()
+  @MaxLength(8192)
+  @Matches(/^[A-Za-z0-9_-]+$/)
+  wrappedTeamKey?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  keyVersion?: number;
+}
+
+export class TeamPreferencesDTO {
+  @IsOptional()
+  @IsIn(["EVERY_FILE", "SHARES_ONLY"])
+  pushNotifMode?: string;
+}
+
+export class MemberPermissionsDTO extends TeamPreferencesDTO {
+  @IsOptional()
+  @IsBoolean()
+  canViewActivity?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  canViewSignatures?: boolean;
+}

@@ -301,35 +301,39 @@ export const configVariables = {
     },
     downloadNotificationSubjectTranslation: {
       type: "string",
-      defaultValue: "",
+      defaultValue: "Your share was downloaded",
     },
     downloadNotificationMessageTranslation: {
       type: "text",
-      defaultValue: "",
+      defaultValue:
+        'Hello,\n\nYour share "{shareName}" was downloaded on {date}.\n\nView your share: {shareUrl}\n\nPrivCloud_Sharing',
     },
     downloadDigestSubjectTranslation: {
       type: "string",
-      defaultValue: "",
+      defaultValue: "Summary of your share downloads",
     },
     downloadDigestMessageTranslation: {
       type: "text",
-      defaultValue: "",
+      defaultValue:
+        "Hello,\n\nHere is a summary of recent downloads:\n\n{digest}\n\nPrivCloud_Sharing",
     },
     downloadWeeklySubjectTranslation: {
       type: "string",
-      defaultValue: "",
+      defaultValue: "Weekly download summary",
     },
     downloadWeeklyMessageTranslation: {
       type: "text",
-      defaultValue: "",
+      defaultValue:
+        "Hello,\n\nHere is your weekly download summary:\n\n{digest}\n\nPrivCloud_Sharing",
     },
     teamShareNotificationSubjectTranslation: {
       type: "string",
-      defaultValue: "",
+      defaultValue: "New share in your team",
     },
     teamShareNotificationMessageTranslation: {
       type: "text",
-      defaultValue: "",
+      defaultValue:
+        "Hello,\n\nYou received a new encrypted share in {teamName}.\n\nSign in to view it: {appUrl}\n\nPrivCloud_Sharing",
     },
   },
   smtp: {
@@ -344,6 +348,10 @@ export const configVariables = {
 
       secret: false,
     },
+    email: {
+      type: "string",
+      defaultValue: "",
+    },
     host: {
       type: "string",
       defaultValue: "",
@@ -351,10 +359,6 @@ export const configVariables = {
     port: {
       type: "number",
       defaultValue: "0",
-    },
-    email: {
-      type: "string",
-      defaultValue: "",
     },
     username: {
       type: "string",

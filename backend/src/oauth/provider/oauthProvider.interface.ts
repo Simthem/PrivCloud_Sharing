@@ -13,6 +13,8 @@ export interface AuthEndpointResult {
 export interface AuthEndpointOptions {
   // Ask the provider to authenticate the user again, even with a session.
   reauthenticate?: boolean;
+  // S256 challenge, sent only to providers that support PKCE.
+  codeChallenge?: string;
 }
 
 export interface OAuthProvider<T, C = OAuthCallbackDto> {

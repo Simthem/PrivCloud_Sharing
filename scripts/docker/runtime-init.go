@@ -46,11 +46,9 @@ func parseRuntimeID(name string, fallback int) (int, error) {
 }
 
 func copyMissing(source, destination string) error {
-	entries, err := os.ReadDir(source)
-	if errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(source); errors.Is(err, os.ErrNotExist) {
 		return nil
-	}
-	if err != nil {
+	} else if err != nil {
 		return err
 	}
 	// Runs as root on a volume the application can write: a link planted
@@ -66,18 +64,56 @@ func copyMissing(source, destination string) error {
 		return err
 	}
 
+	sourceRoot, err := os.OpenRoot(source)
+	if err != nil {
+		return err
+	}
+	defer sourceRoot.Close()
+	destinationRoot, err := os.OpenRoot(destination)
+	if err != nil {
+		return err
+	}
+	defer destinationRoot.Close()
+	return copyTree(sourceRoot, destinationRoot, ".")
+}
+
+// Both roots confine every path, so a link swapped in during the copy cannot
+// lead outside the image or the volume.
+func copyTree(source, destination *os.Root, directory string) error {
+	listing, err := source.Open(directory)
+	if err != nil {
+		return err
+	}
+	entries, err := listing.ReadDir(-1)
+	closeErr := listing.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+
 	for _, entry := range entries {
-		sourcePath := filepath.Join(source, entry.Name())
-		destinationPath := filepath.Join(destination, entry.Name())
+		name := filepath.Join(directory, entry.Name())
 		info, err := entry.Info()
 		if err != nil {
 			return err
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("refusing image symlink %s", sourcePath)
+			return fmt.Errorf("refusing image symlink %s", name)
 		}
 		if info.IsDir() {
-			if err := copyMissing(sourcePath, destinationPath); err != nil {
+			if existing, err := destination.Lstat(name); err == nil {
+				if existing.Mode()&os.ModeSymlink != 0 || !existing.IsDir() {
+					return fmt.Errorf("refusing volume entry %s", name)
+				}
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			if err := destination.Mkdir(name, 0755); err != nil && !errors.Is(err, os.ErrExist) {
+				return err
+			}
+			if err := copyTree(source, destination, name); err != nil {
 				return err
 			}
 			continue
@@ -85,18 +121,18 @@ func copyMissing(source, destination string) error {
 		if !info.Mode().IsRegular() {
 			continue
 		}
-		if _, err := os.Lstat(destinationPath); err == nil {
+		if _, err := destination.Lstat(name); err == nil {
 			continue
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 
-		input, err := os.Open(sourcePath)
+		input, err := source.Open(name)
 		if err != nil {
 			return err
 		}
-		output, err := os.OpenFile(
-			destinationPath,
+		output, err := destination.OpenFile(
+			name,
 			os.O_WRONLY|os.O_CREATE|os.O_EXCL,
 			info.Mode().Perm(),
 		)

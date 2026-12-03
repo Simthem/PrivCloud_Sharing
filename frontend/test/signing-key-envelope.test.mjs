@@ -31,10 +31,11 @@ const api = {
     throw new Error(`Unexpected fixture POST ${url}`);
   },
 };
+// A key with a v2 floor carries one marker byte before the AES key.
 const toKey = async (key) =>
   crypto.subtle.importKey(
     "raw",
-    Buffer.from(key, "base64url"),
+    Buffer.from(key, "base64url").subarray(-32),
     "AES-GCM",
     true,
     ["encrypt", "decrypt"],
@@ -168,6 +169,27 @@ test("an untouched recipient decrypts the document key using its own private ide
       key,
     );
     assert.deepEqual(posts, []);
+  }
+});
+
+test("a share key with a v2 floor is sealed and opened like a plain one", async () => {
+  for (const hybrid of [false, true]) {
+    current = await account(hybrid);
+    posts = [];
+    const key = Buffer.concat([Buffer.from([2]), randomBytes(32)]).toString(
+        "base64url",
+      ),
+      scope = context();
+    assert.equal(key.length, 44);
+    const envelope = await envelopes.sealSigningKey(
+      key,
+      scope,
+      current.publicKeys,
+    );
+    assert.equal(
+      await envelopes.openSigningKey(envelope, scope, current.master),
+      key,
+    );
   }
 });
 

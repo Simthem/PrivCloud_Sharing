@@ -16,6 +16,20 @@ import {
   AuthEndpointOptions,
 } from "./oauthProvider.interface";
 
+// Asymmetric signatures only: the JWKS never holds a shared secret.
+const ID_TOKEN_ALGORITHMS = [
+  "RS256",
+  "RS384",
+  "RS512",
+  "PS256",
+  "PS384",
+  "PS512",
+  "ES256",
+  "ES384",
+  "ES512",
+  "EdDSA",
+];
+
 export abstract class GenericOidcProvider implements OAuthProvider<OidcToken> {
   protected discoveryUri: string;
   private configuration: OidcConfigurationCache;
@@ -84,6 +98,12 @@ export abstract class GenericOidcProvider implements OAuthProvider<OidcToken> {
           redirect_uri: this.getRedirectUri(),
           state,
           nonce,
+          ...(options.codeChallenge && this.supportsPkce(configuration)
+            ? {
+                code_challenge: options.codeChallenge,
+                code_challenge_method: "S256",
+              }
+            : {}),
           // Re-authentication: a fresh sign-in, not a silent session reuse.
           ...(options.reauthenticate ? { prompt: "login", max_age: "0" } : {}),
         }).toString(),
@@ -102,6 +122,9 @@ export abstract class GenericOidcProvider implements OAuthProvider<OidcToken> {
       grant_type: "authorization_code",
       code: query.code,
       redirect_uri: redirectUri,
+      ...(query.codeVerifier && this.supportsPkce(configuration)
+        ? { code_verifier: query.codeVerifier }
+        : {}),
     }).toString();
 
     const res = await fetch(endpoint, {
@@ -158,13 +181,10 @@ export abstract class GenericOidcProvider implements OAuthProvider<OidcToken> {
       throw new InternalServerErrorException();
     }
 
-    // Nonce is now passed via the DTO (extracted from the state cookie by
-    // the controller) instead of being stored in the cache.  This removes
-    // the dependency on the multi-store cache for the OAuth flow ensuring
-    // no timeout warnings when Redis is slow or unreachable.
+    // The controller reads the nonce from the state cookie.
     const nonce = query.nonce;
 
-    if (nonce !== idTokenData.nonce) {
+    if (!nonce || nonce !== idTokenData.nonce) {
       this.logger.error(
         `ID token nonce validation failed for provider ${this.name}`,
       );
@@ -299,6 +319,16 @@ export abstract class GenericOidcProvider implements OAuthProvider<OidcToken> {
     return idToken.email_verified === true;
   }
 
+  // Providers known to accept S256 even when discovery does not say so.
+  protected readonly alwaysPkce: boolean = false;
+
+  protected supportsPkce(configuration: OidcConfiguration): boolean {
+    return (
+      this.alwaysPkce ||
+      configuration.code_challenge_methods_supported?.includes("S256") === true
+    );
+  }
+
   // False when the provider vouches for the domain, not for the mailbox.
   protected readonly vouchesMailbox: boolean = true;
 
@@ -402,6 +432,7 @@ export abstract class GenericOidcProvider implements OAuthProvider<OidcToken> {
 
       const { payload } = await jose.jwtVerify(idToken, jwks, {
         audience: clientId,
+        algorithms: ID_TOKEN_ALGORITHMS,
         ...(currentDate && {
           currentDate,
           requiredClaims: ["iat", "exp", "sub", "iss"],
@@ -519,6 +550,7 @@ export interface OidcConfiguration {
   jwks_uri: string;
   response_types_supported: string[];
   id_token_signing_alg_values_supported: string[];
+  code_challenge_methods_supported?: string[];
   scopes_supported?: string[];
   claims_supported?: string[];
   frontchannel_logout_supported?: boolean;

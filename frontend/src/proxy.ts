@@ -7,6 +7,7 @@ import { jwtDecode } from "jwt-decode";
 import { NextRequest, NextResponse } from "next/server";
 import {
   buildSignInRedirectPath,
+  safeRedirectPath,
   isEmailVerificationRoutePath,
   isProtectedTeamContextPath,
   isTeamInvitationRoutePath,
@@ -102,6 +103,7 @@ async function routePage(request: NextRequest, configData: ConfigRow[]) {
   const accessToken = request.cookies.get("access_token")?.value;
   const hasActiveSession = !!request.cookies.get("logged_in")?.value;
 
+  // Routing hint only: the API verifies the signature on every request.
   try {
     const claims = jwtDecode<{ exp: number; isAdmin: boolean; email: string }>(
       accessToken as string,
@@ -230,7 +232,11 @@ async function routePage(request: NextRequest, configData: ConfigRow[]) {
       if (path == "/auth/signIn") {
         path = path + "?redirect=" + encodeURIComponent(route);
       }
-      return NextResponse.redirect(new URL(path as string, request.url));
+      // Only HTTPS addresses leave the site, other targets stay local.
+      const target = /^https:\/\//.test(path as string)
+        ? (path as string)
+        : safeRedirectPath(path as string);
+      return NextResponse.redirect(new URL(target, request.url));
     }
   }
 

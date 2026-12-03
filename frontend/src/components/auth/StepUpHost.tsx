@@ -205,7 +205,7 @@ const StepUpHost = () => {
     (methods.password ||
       methods.passkey ||
       providers.length > 0 ||
-      !!enrollingRecipient);
+      (!!enrollingRecipient && !needsCode));
 
   return (
     <Modal
@@ -278,6 +278,7 @@ const StepUpHost = () => {
           </>
         )}
         {enrollingRecipient &&
+          !needsCode &&
           (mailedCode === null ? (
             <Button
               variant="light"

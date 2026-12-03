@@ -5,13 +5,15 @@ import test from "node:test";
 
 const require = createRequire(import.meta.url);
 
-// GHSA-g3hv-75wg-m249 (minimatch < 11.0.1), GHSA-3g3m-2fjr-6pw4
-// (glob 9.0.0 to 14.0.1), GHSA-4528-x5fx-h6hg (joi 17.1.1 to 17.13.8 and
+// GHSA-g3hv-75wg-m249 (minimatch < 11.0.1), CVE-2026-140006,
+// CVE-2026-140007 and CVE-2026-140008 (minimatch < 11.0.8),
+// GHSA-3g3m-2fjr-6pw4 (glob 9.0.0 to 14.0.1), GHSA-qxr8-q827-836c (glob
+// 13.0.5 to 14.0.5), GHSA-4528-x5fx-h6hg (joi 17.1.1 to 17.13.8 and
 // 18.0.0 to 18.3.0) and GHSA-mrwp-f3q8-3g9p (follow-redirects 1.16.0 and
 // 1.16.1). A version below the first line of a family is not affected.
 const advisories = {
-  minimatch: [["0.0.0", "11.0.1"]],
-  glob: [["9.0.0", "14.0.2"]],
+  minimatch: [["0.0.0", "11.0.8"]],
+  glob: [["9.0.0", "14.0.6"]],
   joi: [
     ["17.1.1", "17.13.9"],
     ["18.0.0", "18.3.1"],
@@ -45,7 +47,7 @@ function scope(name) {
   };
 }
 
-test("frontend, backend and docs locks hold no copy affected by the October 30 advisories", () => {
+test("frontend, backend and docs locks hold no copy affected by the listed advisories", () => {
   for (const name of ["frontend", "backend", "docs"]) {
     const { lock } = scope(name);
     for (const [path, pkg] of Object.entries(lock.packages)) {
@@ -64,13 +66,13 @@ test("the overrides force the fixed minimatch, glob and joi releases", () => {
   const backend = scope("backend").manifest.overrides;
   const docs = scope("docs").manifest.overrides;
   const frontend = scope("frontend").manifest.overrides;
-  assert.equal(backend.minimatch, "11.0.3");
-  assert.equal(backend.glob, "14.0.3");
+  assert.equal(backend.minimatch, "11.0.10");
+  assert.equal(backend.glob, "14.0.6");
   assert.equal(backend.joi, "18.3.1");
-  assert.equal(docs.minimatch, "11.0.3");
+  assert.equal(docs.minimatch, "11.0.10");
   assert.equal(docs.joi, "17.13.9");
   assert.match(docs["follow-redirects"], /^(>=)?1\.16\.2$/);
-  assert.equal(frontend.minimatch, "11.0.3");
+  assert.equal(frontend.minimatch, "11.0.10");
 });
 
 test("the installed frontend minimatch is the locked fixed release", () => {

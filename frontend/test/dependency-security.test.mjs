@@ -27,8 +27,8 @@ function assertFixedVersion(actual, minimum) {
 test("the frontend locks fixed Next.js, Axios, DOMPurify, follow-redirects, highlight.js and Undici versions", () => {
   for (const [name, minimum] of [
     ["next", "16.4.5"],
-    ["axios", "1.20.0"],
-    ["dompurify", "3.4.17"],
+    ["axios", "1.21.0"],
+    ["dompurify", "3.5.0"],
     ["highlight.js", "11.12.0"],
     ["follow-redirects", "1.16.2"],
     ["undici", "7.30.1"],
@@ -120,7 +120,7 @@ test("all frontend and backend Undici copies retain the October security fixes",
 
 test("backend and documentation locks retain their security fixes", () => {
   for (const [directory, name, minimum] of [
-    ["backend", "axios", "1.20.0"],
+    ["backend", "axios", "1.21.0"],
     ["backend", "fast-uri", "3.1.9"],
     ["docs", "fast-uri", "3.1.9"],
   ]) {

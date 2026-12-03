@@ -140,6 +140,8 @@ testCase("an admin edit is stored sealed and stays readable", async () => {
           return row;
         },
       },
+      $transaction: async (run: (tx: unknown) => Promise<unknown>) =>
+        run(prisma),
     };
     const service = new ConfigService([row], prisma as never);
     const updated = await service.update("smtp.password", "hunter2");

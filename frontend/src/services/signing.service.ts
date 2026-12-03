@@ -295,18 +295,22 @@ async function prepareRecipientKeyEnvelopes(
         (entry) => entry.userId === target?.userId,
       );
       if (!target || !publicKey?.x25519) return recipient;
+      // The envelope only adds a delivery path: the link and the mail still
+      // carry the key, so a key that cannot be sealed never blocks the request.
+      const encryptedKeyEnvelope = await sealSigningKey(
+        key,
+        {
+          documentId: request.id!,
+          fileId: request.fileId,
+          recipientUserId: target.userId,
+        },
+        publicKey,
+      ).catch(() => null);
+      if (!encryptedKeyEnvelope) return recipient;
       return {
         ...recipient,
         keyEnvelopeUserId: target.userId,
-        encryptedKeyEnvelope: await sealSigningKey(
-          key,
-          {
-            documentId: request.id!,
-            fileId: request.fileId,
-            recipientUserId: target.userId,
-          },
-          publicKey,
-        ),
+        encryptedKeyEnvelope,
       };
     }),
   );
@@ -343,18 +347,20 @@ async function ensureRecipientKeyEnvelopes(
       (entry) => entry.userId === target.userId,
     );
     if (!target.recipientId || !publicKey?.x25519) continue;
+    const encryptedKeyEnvelope = await sealSigningKey(
+      key,
+      {
+        documentId: document.id,
+        fileId: document.fileId,
+        recipientUserId: target.userId,
+      },
+      publicKey,
+    ).catch(() => null);
+    if (!encryptedKeyEnvelope) continue;
     recipients.push({
       recipientId: target.recipientId,
       userId: target.userId,
-      encryptedKeyEnvelope: await sealSigningKey(
-        key,
-        {
-          documentId: document.id,
-          fileId: document.fileId,
-          recipientUserId: target.userId,
-        },
-        publicKey,
-      ),
+      encryptedKeyEnvelope,
     });
   }
   if (!recipients.length) return { stored: 0 };

@@ -108,6 +108,8 @@ export class MicrosoftProvider extends GenericOidcProvider {
       : issuer;
   }
 
+  protected readonly alwaysPkce = true;
+
   protected readonly vouchesMailbox = false;
 
   // Entra never sends email_verified, and a tenant admin can set any email.

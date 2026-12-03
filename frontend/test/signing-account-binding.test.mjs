@@ -13,7 +13,7 @@ test("Microsoft confirms a step-up like Google and OIDC", () => {
   );
 });
 
-test("a signing passkey can be confirmed with a mailed code", () => {
+test("a signing passkey can be confirmed with a mailed code, unless the account has TOTP", () => {
   const host = read("components/auth/StepUpHost.tsx");
   assert.match(host, /signing\\\.passkey\\\.enroll:\(\[A-Za-z0-9_-\]\+\)/);
   assert.match(host, /signingService\.sendPasskeyEnrollmentCode\(/);
@@ -25,8 +25,9 @@ test("a signing passkey can be confirmed with a mailed code", () => {
   );
   assert.match(
     host,
-    /methods\.passkey \|\|\s+providers\.length > 0 \|\|\s+!!enrollingRecipient/,
+    /methods\.passkey \|\|\s+providers\.length > 0 \|\|\s+\(!!enrollingRecipient && !needsCode\)/,
   );
+  assert.match(host, /\{enrollingRecipient &&\s+!needsCode &&/);
 });
 
 test("the signing page trusts the server's account binding", () => {

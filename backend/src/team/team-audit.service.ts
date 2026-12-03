@@ -14,6 +14,12 @@ import {
   TeamAuditSummary,
 } from "./team-audit.util";
 import { isCreationUploadDuplicate } from "./team-activity-names.util";
+import {
+  localizedSubject,
+  localizedText,
+  MailLanguage,
+  mailLanguageOf,
+} from "src/email/mailLanguage.util";
 
 @Injectable()
 export class TeamAuditService {
@@ -83,7 +89,7 @@ export class TeamAuditService {
         members: {
           where: { isActive: true },
           include: {
-            user: { select: { email: true, username: true } },
+            user: { select: { email: true, username: true, language: true } },
           },
         },
       },
@@ -137,13 +143,16 @@ export class TeamAuditService {
       { current: 0, pending: 0, missing: 0 },
     );
     const summary = buildTeamAuditSummary(logs, keyHealth);
-    const recipients = [
-      ...new Set(
-        team.members
-          .filter((member) => ["OWNER", "ADMIN"].includes(member.role))
-          .map((member) => member.user.email),
-      ),
-    ];
+    const recipientLanguages = new Map<string, MailLanguage | null>();
+    for (const member of team.members) {
+      if (["OWNER", "ADMIN"].includes(member.role)) {
+        recipientLanguages.set(
+          member.user.email,
+          mailLanguageOf(member.user.language),
+        );
+      }
+    }
+    const recipients = [...recipientLanguages.keys()];
 
     let report = await this.prisma.teamAuditReport.upsert({
       where: {
@@ -179,17 +188,20 @@ export class TeamAuditService {
 
     // The mail provider never sees the team name nor member addresses: the
     // email carries counters and points to the report in the Team space.
-    const subject = `Rapport d'audit ${this.frequencyLabel(frequency)} de votre équipe`;
-    const body = this.formatEmail(
-      `${this.config.get("general.appUrl")}/team/${teamId}`,
-      periodStart,
-      periodEnd,
-      summary,
-    );
+    const teamUrl = `${this.config.get("general.appUrl")}/team/${teamId}`;
     const failures: string[] = [];
     for (const recipient of recipients) {
       try {
-        await this.emailService.sendMail(recipient, subject, body);
+        const language = recipientLanguages.get(recipient);
+        await this.emailService.sendMail(
+          recipient,
+          localizedSubject(
+            language,
+            `Rapport d'audit ${this.frequencyLabel(frequency, "fr")} de votre équipe`,
+            `Your team's ${this.frequencyLabel(frequency, "en")} audit report`,
+          ),
+          this.formatEmail(teamUrl, periodStart, periodEnd, summary, language),
+        );
       } catch {
         failures.push("Email delivery failed");
       }
@@ -210,9 +222,15 @@ export class TeamAuditService {
     start: Date,
     end: Date,
     summary: TeamAuditSummary,
+    language: MailLanguage | null | undefined,
   ) {
     const t = summary.totals;
-    const lines = [
+    const k = summary.keyHealth;
+    const anomalies = (language: "fr" | "en") =>
+      summary.anomalies
+        .map((a) => `- ${auditEmailAnomalyLine(a, language)}`)
+        .join("\n");
+    const fr = [
       "Rapport d'audit de votre équipe",
       `Période : ${start.toLocaleDateString("fr-FR")} - ${end.toLocaleDateString("fr-FR")}`,
       "",
@@ -227,20 +245,51 @@ export class TeamAuditService {
       `Rotations de clé : ${t.keyRotations}`,
       `Liens invités créés / révoqués : ${t.guestLinksCreated} / ${t.guestLinksRevoked}`,
       "",
-      `Clés Team : ${summary.keyHealth.current} à jour, ${summary.keyHealth.pending} en attente, ${summary.keyHealth.missing} manquante(s)`,
+      `Clés Team : ${k.current} à jour, ${k.pending} en attente, ${k.missing} manquante(s)`,
       "",
       summary.anomalies.length > 0
-        ? `Points d'attention :\n${summary.anomalies.map((a) => `- ${auditEmailAnomalyLine(a)}`).join("\n")}`
+        ? `Points d'attention :\n${anomalies("fr")}`
         : "Aucune anomalie détectée selon les seuils automatiques.",
       "",
       `Détail dans l'espace d'équipe : ${teamUrl}`,
       "",
       "Ce rapport ne contient ni contenu de fichier ni clé de chiffrement.",
     ];
-    return lines.join("\n");
+    const en = [
+      "Your team's audit report",
+      `Period: ${start.toLocaleDateString("en-GB")} - ${end.toLocaleDateString("en-GB")}`,
+      "",
+      `Events: ${t.events}`,
+      `Uploads: ${t.uploads}`,
+      `Downloads: ${t.downloads}`,
+      `E2E shares / guest links: ${t.e2eShares}`,
+      `Deletions: ${t.deletions}`,
+      `Permission changes: ${t.permissionChanges}`,
+      `Invitations: ${t.invitations}`,
+      `Members added / removed: ${t.membersAdded} / ${t.membersRemoved}`,
+      `Key rotations: ${t.keyRotations}`,
+      `Guest links created / revoked: ${t.guestLinksCreated} / ${t.guestLinksRevoked}`,
+      "",
+      `Team keys: ${k.current} up to date, ${k.pending} pending, ${k.missing} missing`,
+      "",
+      summary.anomalies.length > 0
+        ? `Points of attention:\n${anomalies("en")}`
+        : "No anomaly detected by the automatic thresholds.",
+      "",
+      `Details in the team space: ${teamUrl}`,
+      "",
+      "This report contains neither file content nor encryption keys.",
+    ];
+    return localizedText(language, fr.join("\n"), en.join("\n"));
   }
 
-  private frequencyLabel(frequency: string) {
+  private frequencyLabel(frequency: string, language: "fr" | "en") {
+    if (language === "en") {
+      if (frequency === "MONTHLY") return "monthly";
+      if (frequency === "WEEKLY") return "weekly";
+      if (frequency === "DAILY") return "daily";
+      return "on-demand";
+    }
     if (frequency === "MONTHLY") return "mensuel";
     if (frequency === "WEEKLY") return "hebdomadaire";
     if (frequency === "DAILY") return "quotidien";

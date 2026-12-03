@@ -41,6 +41,12 @@ import {
   reauthPurpose,
 } from "../auth/oauthReauth.service";
 import { ErrorPageException } from "./exceptions/errorPage.exception";
+import {
+  clearProviderPkce,
+  isPkceVerifier,
+  PKCE_COOKIE_SUFFIX,
+  startProviderPkce,
+} from "./pkce.util";
 import { StepUpService } from "../auth/stepUp.service";
 
 // Pages a confirmation started from may send the user back to: the account,
@@ -122,8 +128,16 @@ export class OAuthController {
         httpOnly: true,
       });
     }
-    const { url, nonce } =
-      await this.providers[provider].getAuthEndpoint(state);
+    const providerChallenge = startProviderPkce(
+      response,
+      provider,
+      1000 * 60 * 10,
+      this.config.get("general.secureCookies"),
+    );
+    const { url, nonce } = await this.providers[provider].getAuthEndpoint(
+      state,
+      { codeChallenge: providerChallenge },
+    );
     // Store state (and optional nonce for OIDC providers) in a single
     // httpOnly cookie so validation does not depend on the cache layer.
     const cookieValue = nonce ? `${state}|${nonce}` : state;
@@ -164,9 +178,15 @@ export class OAuthController {
     }
     const state = nanoid(16);
     const isSecure = this.config.get("general.secureCookies");
+    const providerChallenge = startProviderPkce(
+      response,
+      provider,
+      OAUTH_REAUTH_INTENT_TTL_MS,
+      this.config.get("general.secureCookies"),
+    );
     const { url, nonce } = await this.providers[provider].getAuthEndpoint(
       state,
-      { reauthenticate: true },
+      { reauthenticate: true, codeChallenge: providerChallenge },
     );
     response.cookie(
       `oauth_${provider}_state`,
@@ -216,17 +236,24 @@ export class OAuthController {
     const cookieValue: string =
       request.cookies[`oauth_${provider}_state`] ?? "";
     const pipeIdx = cookieValue.indexOf("|");
-    if (pipeIdx !== -1) {
-      query.nonce = cookieValue.substring(pipeIdx + 1);
-    }
+    query.nonce =
+      pipeIdx !== -1 ? cookieValue.substring(pipeIdx + 1) : undefined;
+    const verifier: unknown =
+      request.cookies[`oauth_${provider}_${PKCE_COOKIE_SUFFIX}`];
+    query.codeVerifier = isPkceVerifier(verifier) ? verifier : undefined;
 
-    // State has been validated by OAuthGuard -- clear the one-time cookie
+    // State has been validated by OAuthGuard, clear the one-time cookies.
     const isSecure = this.config.get("general.secureCookies");
     response.clearCookie(`oauth_${provider}_state`, {
       sameSite: "lax",
       secure: isSecure,
       httpOnly: true,
     });
+    clearProviderPkce(
+      response,
+      provider,
+      this.config.get("general.secureCookies"),
+    );
 
     // Set by reauth(): this flow confirms an identity, it never signs in or
     // links anything.
@@ -362,9 +389,12 @@ export class OAuthController {
         `provider_${provider}`,
       ]);
     }
+    const authAge = Date.now() - identity.authTime * 1000;
+    // A sign-in from the future is a clock or token error, never fresh.
     if (
-      identity.authTime !== undefined &&
-      Date.now() - identity.authTime * 1000 > OAUTH_REAUTH_MAX_AUTH_AGE_MS
+      !Number.isFinite(authAge) ||
+      authAge < -60_000 ||
+      authAge > OAUTH_REAUTH_MAX_AUTH_AGE_MS
     ) {
       throw new ErrorPageException("reauth_expired", "/account");
     }

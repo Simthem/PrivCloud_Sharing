@@ -57,6 +57,10 @@ type LoginReservation = LoginFailureState & {
   lockOwned: boolean;
 };
 
+let decoyHash: Promise<string> | undefined;
+const decoyPasswordHash = () =>
+  (decoyHash ??= argon.hash(crypto.randomBytes(32).toString("base64url")));
+
 @Injectable()
 export class AuthService {
   private signUpQueue: Promise<void> = Promise.resolve();
@@ -391,10 +395,11 @@ export class AuthService {
     }
 
     if (!this.config.get("oauth.disablePassword")) {
-      if (
-        targetUser?.password &&
-        (await argon.verify(targetUser.password, dto.password))
-      ) {
+      // An unknown name costs the same hash as a known one.
+      const accepted = targetUser?.password
+        ? await argon.verify(targetUser.password, dto.password)
+        : await argon.verify(await decoyPasswordHash(), dto.password);
+      if (targetUser?.password && accepted) {
         await this.passwordAccepted(targetUser, reserved);
         this.logger.log(`Successful password login for user ${targetUser.id}`);
         return this.generateToken(targetUser);

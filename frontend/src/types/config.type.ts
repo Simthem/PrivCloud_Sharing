@@ -17,6 +17,7 @@ export type AdminConfig = Config & {
   experimental: boolean;
   description: string;
   obscured: boolean;
+  isSet?: boolean;
   allowEdit: boolean;
 };
 

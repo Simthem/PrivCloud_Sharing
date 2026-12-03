@@ -147,11 +147,12 @@ export class AuthTotpService {
 
     for (const entry of unused) {
       if (await argon.verify(entry.codeHash, code.toUpperCase())) {
-        await this.prisma.totpBackupCode.update({
-          where: { id: entry.id },
+        // Spent once even when two requests present it together.
+        const spent = await this.prisma.totpBackupCode.updateMany({
+          where: { id: entry.id, usedAt: null },
           data: { usedAt: new Date() },
         });
-        return true;
+        return spent.count === 1;
       }
     }
     return false;

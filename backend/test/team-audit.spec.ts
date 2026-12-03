@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import {
+  auditEmailAnomalyLine,
   buildTeamAuditSummary,
   getScheduledAuditWindow,
 } from "src/team/team-audit.util";
@@ -63,6 +64,19 @@ testCase("summarizes compliance events and flags actionable anomalies", () => {
   assert.equal(
     summary.anomalies.some((item) => item.code === "TEAM_KEY_INCOMPLETE"),
     true,
+  );
+
+  for (const anomaly of summary.anomalies) {
+    for (const language of ["fr", "en"] as const) {
+      assert.equal(
+        auditEmailAnomalyLine(anomaly, language).includes("@"),
+        false,
+      );
+    }
+  }
+  assert.equal(
+    auditEmailAnomalyLine(summary.anomalies[0], "en"),
+    "A member downloaded a large number of files during the period",
   );
 });
 

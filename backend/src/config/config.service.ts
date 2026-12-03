@@ -26,6 +26,7 @@ import {
 import type { configVariables } from "../../prisma/seed/config.seed";
 import { YamlConfig } from "../../prisma/seed/config.seed";
 import { CONFIG_FILE } from "src/constants";
+import { smtpUnverifiedCertificatesWithCredentials } from "src/email/smtp-security.util";
 
 // E2EE content v2 switches. Every running instance enforces and publishes
 // the value an administrator last saved.
@@ -345,19 +346,43 @@ export class ConfigService extends EventEmitter {
     return (effective.value ?? effective.defaultValue) === "true";
   }
 
-  async updateMany(data: { key: string; value: string | number | boolean }[]) {
+  /** Runs every check of updateMany without writing anything. */
+  async validateUpdates(
+    data: { key: string; value: string | number | boolean }[],
+  ) {
+    await this.prepareUpdates(data);
+  }
+
+  private async prepareUpdates(
+    data: { key: string; value: string | number | boolean }[],
+  ) {
     if (!this.isEditAllowed())
       throw new BadRequestException(
         "You are only allowed to update config variables via the config.yaml file",
       );
+    if (!Array.isArray(data) || data.length > 100)
+      throw new BadRequestException(
+        "Expected at most 100 configuration updates",
+      );
+    const prepared = [];
+    for (const variable of data)
+      prepared.push(await this.prepareUpdate(variable?.key, variable?.value));
+    this.assertSmtpCertificatePolicy(data);
+    return prepared;
+  }
 
-    const response: Config[] = [];
-
-    for (const variable of data) {
-      response.push(await this.update(variable.key, variable.value));
-    }
-
-    return response;
+  // The whole batch is validated, then written in one transaction.
+  async updateMany(data: { key: string; value: string | number | boolean }[]) {
+    const prepared = await this.prepareUpdates(data);
+    const rows = await this.prisma.$transaction(async (tx) => {
+      const written: Config[] = [];
+      for (const { update } of prepared)
+        written.push(await tx.config.update(update));
+      return written;
+    });
+    await this.reloadVariables();
+    for (const { key, value } of prepared) this.emit("update", key, value);
+    return openRows(rows, this.encryptionKey);
   }
 
   private async reloadVariables() {
@@ -365,6 +390,36 @@ export class ConfigService extends EventEmitter {
       await this.prisma.config.findMany(),
       this.encryptionKey,
     );
+  }
+
+  // Refuses a save that would leave unverified certificates trusted while
+  // credentials are configured. A stored combination is only reported.
+  private assertSmtpCertificatePolicy(
+    data: { key: string; value: string | number | boolean }[],
+  ) {
+    if (!data.some((variable) => String(variable?.key).startsWith("smtp.")))
+      return;
+    const pending = new Map(
+      data.map((variable) => [variable.key, variable.value]),
+    );
+    const read = (key: string) => {
+      if (pending.has(key)) {
+        const value = pending.get(key);
+        if (value !== "" && value !== null && value !== undefined) return value;
+        return this.configVariables.find(
+          (row) => `${row.category}.${row.name}` === key,
+        )?.defaultValue;
+      }
+      try {
+        return this.read(key);
+      } catch {
+        return undefined;
+      }
+    };
+    if (smtpUnverifiedCertificatesWithCredentials(read))
+      throw new BadRequestException(
+        "Unverified certificates cannot be trusted with SMTP credentials. Turn this option off, or add your server's authority with SMTP_TLS_CA_FILE.",
+      );
   }
 
   private storedValue(category: string, name: string, value: string) {
@@ -375,12 +430,12 @@ export class ConfigService extends EventEmitter {
       : value;
   }
 
-  async update(key: string, value: string | number | boolean) {
-    if (!this.isEditAllowed())
-      throw new BadRequestException(
-        "You are only allowed to update config variables via the config.yaml file",
-      );
-
+  private async prepareUpdate(key: string, value: string | number | boolean) {
+    if (
+      typeof key !== "string" ||
+      !/^[a-zA-Z][a-zA-Z0-9-]*\.[a-zA-Z][a-zA-Z0-9-]*$/.test(key)
+    )
+      throw new BadRequestException("Invalid configuration update");
     const configVariable = await this.prisma.config.findUnique({
       where: {
         name_category: {
@@ -413,34 +468,32 @@ export class ConfigService extends EventEmitter {
 
     this.validateConfigVariable(key, value);
 
-    const [updatedVariable] = openRows(
-      [
-        await this.prisma.config.update({
-          where: {
-            name_category: {
-              category: key.split(".")[0],
-              name: key.split(".")[1],
-            },
+    return {
+      key,
+      value,
+      update: {
+        where: {
+          name_category: {
+            category: key.split(".")[0],
+            name: key.split(".")[1],
           },
-          data: {
-            value:
-              value === null
-                ? null
-                : this.storedValue(
-                    key.split(".")[0],
-                    key.split(".")[1],
-                    value.toString(),
-                  ),
-          },
-        }),
-      ],
-      this.encryptionKey,
-    );
+        },
+        data: {
+          value:
+            value === null
+              ? null
+              : this.storedValue(
+                  key.split(".")[0],
+                  key.split(".")[1],
+                  value.toString(),
+                ),
+        },
+      },
+    };
+  }
 
-    await this.reloadVariables();
-
-    this.emit("update", key, value);
-
+  async update(key: string, value: string | number | boolean) {
+    const [updatedVariable] = await this.updateMany([{ key, value }]);
     return updatedVariable;
   }
 

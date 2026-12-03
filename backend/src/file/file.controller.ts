@@ -1,3 +1,4 @@
+import { activeTeamRotationStatuses } from "src/team/teamRotationSafety.util";
 import {
   BadRequestException,
   Body,
@@ -1237,7 +1238,7 @@ export class FileController {
     // client, current or older, that tries to rewrite it.
     const shareScheme = await this.prisma.share.findUnique({
       where: { id: shareId },
-      select: { cryptoScheme: true },
+      select: { cryptoScheme: true, teamFolderId: true },
     });
     if (shareScheme?.cryptoScheme === SHARE_DEK_V1) {
       throw new ConflictException(
@@ -1278,6 +1279,27 @@ export class FileController {
       );
     }
 
+    if (shareScheme?.teamFolderId && !query.rotationId) {
+      throw new BadRequestException("An active Team key rotation is required");
+    }
+    if (
+      query.rotationId !== undefined &&
+      typeof query.rotationId !== "string"
+    ) {
+      throw new BadRequestException("Invalid Team key rotation context");
+    }
+    if (query.rotationId && !fileScheme) {
+      throw new NotFoundException("File not found in this share");
+    }
+    const rotation =
+      query.rotationId && isLastChunk
+        ? await this.beginTeamRotationWrite(
+            query.rotationId,
+            shareId,
+            (req as unknown as { user?: User }).user?.id,
+          )
+        : null;
+
     await this.fileService.replaceFileContent(
       body,
       { index: chunkIndex, total: totalChunks },
@@ -1289,14 +1311,7 @@ export class FileController {
       rewritesName && isLastChunk ? headerEncryptedMetadata : undefined,
     );
 
-    if (query.rotationId && chunkIndex === totalChunks - 1) {
-      await this.recordTeamRotationFile(
-        query.rotationId,
-        shareId,
-        fileId,
-        (req as unknown as { user?: User }).user?.id,
-      );
-    }
+    if (rotation) await this.recordTeamRotationFile(rotation.id, fileId);
   }
 
   /**
@@ -1333,22 +1348,21 @@ export class FileController {
         "file_metadata_required",
       );
     }
-    await this.recordTeamRotationFile(
+    const rotation = await this.beginTeamRotationWrite(
       query.rotationId,
       shareId,
-      fileId,
       (req as unknown as { user?: User }).user?.id,
     );
     await this.prisma.file.update({
       where: { id: fileId },
       data: { encryptedMetadata: headerEncryptedMetadata },
     });
+    await this.recordTeamRotationFile(rotation.id, fileId);
   }
 
-  private async recordTeamRotationFile(
+  private async beginTeamRotationWrite(
     rotationId: string,
     shareId: string,
-    fileId: string,
     userId?: string,
   ) {
     if (!/^[0-9a-f-]{36}$/i.test(rotationId) || !userId) {
@@ -1359,39 +1373,62 @@ export class FileController {
       select: { teamFolder: { select: { teamId: true } } },
     });
     const teamId = share?.teamFolder?.teamId;
-    if (!teamId)
+    if (!teamId) {
       throw new BadRequestException("File is not part of an E2E Team share");
-
-    const rotation = await this.prisma.teamKeyRotation.findFirst({
+    }
+    const written = await this.prisma.teamKeyRotation.updateMany({
       where: {
         id: rotationId,
         teamId,
         startedById: userId,
-        status: { in: ["PREPARING", "REENCRYPTING", "PAUSED"] },
+        status: { in: activeTeamRotationStatuses },
+        team: {
+          members: {
+            some: {
+              userId,
+              isActive: true,
+              role: { in: ["OWNER", "ADMIN"] },
+              wrappedTeamKey: { not: null },
+            },
+          },
+        },
       },
+      data: { contentRewriteStarted: true },
     });
-    if (!rotation)
-      throw new BadRequestException("Team key rotation is not active");
-
-    let completed: string[] = [];
-    try {
-      const parsed = JSON.parse(rotation.completedFileIds);
-      if (Array.isArray(parsed)) {
-        completed = parsed.filter((item) => typeof item === "string");
-      }
-    } catch {
-      completed = [];
+    if (written.count !== 1) {
+      throw new ConflictException("Team key rotation is not active");
     }
-    if (!completed.includes(fileId)) completed.push(fileId);
-    await this.prisma.teamKeyRotation.update({
-      where: { id: rotation.id },
-      data: {
-        completedFileIds: JSON.stringify(completed),
-        processedFiles: completed.length,
-        status: "REENCRYPTING",
-        failedFiles: 0,
-        errorMessage: null,
-      },
-    });
+    return { id: rotationId };
+  }
+
+  private async recordTeamRotationFile(rotationId: string, fileId: string) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const rotation = await this.prisma.teamKeyRotation.findFirst({
+        where: { id: rotationId, status: { in: activeTeamRotationStatuses } },
+        select: { completedFileIds: true, status: true },
+      });
+      if (!rotation) break;
+      const completed: string[] = JSON.parse(rotation.completedFileIds);
+      if (completed.includes(fileId)) return;
+      completed.push(fileId);
+      const written = await this.prisma.teamKeyRotation.updateMany({
+        where: {
+          id: rotationId,
+          status: rotation.status,
+          completedFileIds: rotation.completedFileIds,
+        },
+        data: {
+          completedFileIds: JSON.stringify(completed),
+          processedFiles: completed.length,
+          status: "REENCRYPTING",
+          failedFiles: 0,
+          errorMessage: null,
+        },
+      });
+      if (written.count === 1) return;
+    }
+    throw new ConflictException(
+      "Rotation progress changed, reload and resume it",
+    );
   }
 }

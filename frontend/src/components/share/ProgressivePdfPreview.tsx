@@ -81,11 +81,10 @@ export default function ProgressivePdfPreview({
         disableAutoFetch: true,
         disableStream: true,
         rangeChunkSize: 64 * 1024,
-        isEvalSupported: false,
       });
       const loaded = await task.promise;
       if (controller.signal.aborted) {
-        await loaded.destroy();
+        await task.destroy();
         return;
       }
       setDocument(loaded);
@@ -120,7 +119,11 @@ export default function ProgressivePdfPreview({
       frame.height = Math.ceil(viewport.height);
       const context = frame.getContext("2d");
       if (!context) throw new Error("PDF canvas unavailable");
-      render = pdfPage.render({ canvasContext: context, viewport });
+      render = pdfPage.render({
+        canvas: null,
+        canvasContext: context,
+        viewport,
+      });
       await render.promise;
       pdfPage.cleanup();
       const target = canvas.current;

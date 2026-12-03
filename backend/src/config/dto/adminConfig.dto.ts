@@ -21,6 +21,9 @@ export class AdminConfigDTO extends ConfigDTO {
   obscured: boolean;
 
   @Expose()
+  isSet: boolean;
+
+  @Expose()
   allowEdit: boolean;
 
   from(partial: Partial<AdminConfigDTO>) {

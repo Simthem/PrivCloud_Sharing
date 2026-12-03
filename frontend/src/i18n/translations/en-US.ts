@@ -2011,7 +2011,11 @@ export default {
   "admin.config.smtp.allow-unauthorized-certificates":
     "Trust unauthorized SMTP server certificates",
   "admin.config.smtp.allow-unauthorized-certificates.description":
-    "Only set this to true if you need to trust self signed certificates.",
+    "Only for a relay without credentials. With a username or password, certificates are always verified: add your own authority with SMTP_TLS_CA_FILE instead.",
+  "admin.config.smtp.unverified-warning.title":
+    "Certificate verification enforced",
+  "admin.config.smtp.unverified-warning.description":
+    "Unverified certificates are allowed while SMTP credentials are set. The server ignores this option and verifies certificates, so a self-signed relay will be refused. Turn the option off, or give the server your authority with SMTP_TLS_CA_FILE.",
 
   "admin.config.oauth.allow-registration": "Allow registration",
   "admin.config.oauth.allow-registration.description":
@@ -2135,6 +2139,7 @@ export default {
   "admin.config.notify.logo-success":
     "Logo updated successfully. It may take a few minutes to update on the website.",
   "admin.config.notify.no-changes": "No changes to save.",
+  "admin.config.secret-set": "Set. Enter a new value to replace it.",
 
   "admin.config.category.s3": "S3",
   "admin.config.s3.enabled": "Enabled",

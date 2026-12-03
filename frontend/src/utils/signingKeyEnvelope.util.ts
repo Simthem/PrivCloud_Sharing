@@ -20,7 +20,7 @@ export async function sealSigningKey(
   if (
     !recipient.x25519 ||
     recipient.userId !== context.recipientUserId ||
-    !/^[A-Za-z0-9_-]{43}$/.test(key)
+    !/^[A-Za-z0-9_-]{43,44}$/.test(key)
   ) {
     throw new ContentIntegrityError("Invalid signing key recipient");
   }
@@ -52,7 +52,7 @@ export async function openSigningKey(
     (context.fileId !== null && payload.fileId !== context.fileId) ||
     payload.recipientUserId !== context.recipientUserId ||
     typeof payload.key !== "string" ||
-    !/^[A-Za-z0-9_-]{43}$/.test(payload.key)
+    !/^[A-Za-z0-9_-]{43,44}$/.test(payload.key)
   ) {
     throw new ContentIntegrityError("Invalid signing key envelope context");
   }

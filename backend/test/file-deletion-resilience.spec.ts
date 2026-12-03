@@ -1,5 +1,8 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { S3FileService } from "src/file/s3.service";
 import { LocalFileService } from "src/file/local.service";
 import { createUnitTestRunner } from "./unit-test";
@@ -28,6 +31,12 @@ type StorageDouble = {
     file: {
       findFirst: () => Promise<unknown>;
       delete: (query: { where: { id: string } }) => Promise<unknown>;
+    };
+    share?: {
+      update: (query: {
+        where: { id: string };
+        data: { isZipReady: boolean };
+      }) => Promise<unknown>;
     };
   };
   getShareObjectKey: () => string;
@@ -114,6 +123,7 @@ testCase(
           return fileRecord;
         },
       },
+      share: { update: async () => undefined },
     };
     service.resolveSharePath = () =>
       "/nonexistent-share-directory/nonexistent-file";
@@ -201,6 +211,48 @@ testCase(
           query.KeyMarker === "share-1/file-1" && query.UploadIdMarker === "u1",
       ),
     );
+  },
+);
+
+testCase(
+  "removing a file also drops the archive and upload leftovers that hold it",
+  async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "share-"));
+    for (const name of [
+      "file-1",
+      "file-1.tmp-chunk",
+      "archive.zip",
+      "archive.zip.partial",
+      "file-2",
+    ]) {
+      fs.writeFileSync(path.join(directory, name), "content");
+    }
+    const updates: unknown[] = [];
+    const service: StorageDouble = Object.create(LocalFileService.prototype);
+    service.logger = silentLogger;
+    service.prisma = {
+      file: {
+        findFirst: async () => fileRecord,
+        delete: async () => fileRecord,
+      },
+      share: {
+        update: async (query) => {
+          updates.push(query);
+          return undefined;
+        },
+      },
+    };
+    service.resolveSharePath = ((_shareId: string, name = "") =>
+      path.join(directory, name)) as StorageDouble["resolveSharePath"];
+    try {
+      await service.remove("share-1", "file-1");
+      assert.deepEqual(fs.readdirSync(directory), ["file-2"]);
+      assert.deepEqual(updates, [
+        { where: { id: "share-1" }, data: { isZipReady: false } },
+      ]);
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
   },
 );
 

@@ -158,7 +158,26 @@ export function buildTeamAuditSummary(
  * Anomaly line of the audit email. The stored report keeps the member address
  * for the Team space, the email does not name anyone.
  */
-export function auditEmailAnomalyLine(anomaly: TeamAuditAnomaly): string {
+export function auditEmailAnomalyLine(
+  anomaly: TeamAuditAnomaly,
+  language: "fr" | "en" = "fr",
+): string {
+  if (language === "en") {
+    switch (anomaly.code) {
+      case "DOWNLOAD_BURST":
+        return "A member downloaded a large number of files during the period";
+      case "PERMISSION_CHURN":
+        return "A member changed many permissions during the period";
+      case "ANONYMOUS_DOWNLOADS":
+        return "Many anonymous downloads occurred during the period";
+      case "BULK_DELETE":
+        return "A bulk deletion was performed during the period";
+      case "TEAM_KEY_INCOMPLETE":
+        return "Some Team keys are pending or missing";
+      default:
+        return "Unusual activity was detected during the period";
+    }
+  }
   switch (anomaly.code) {
     case "DOWNLOAD_BURST":
       return "Un membre a effectué un grand nombre de téléchargements sur la période";

@@ -5,6 +5,7 @@ import { Strategy } from "passport-jwt";
 import { ConfigService } from "src/config/config.service";
 import { PrismaService } from "src/prisma/prisma.service";
 import { assertEmailVerificationAccess } from "src/emailVerification/emailVerification.util";
+import { requestMailLanguage } from "src/email/mailLanguage.util";
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -17,6 +18,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       jwtFromRequest: JwtStrategy.extractJWT,
       secretOrKey: config.get("internal.jwtSecret"),
       algorithms: ["HS256"],
+      passReqToCallback: true,
     });
   }
 
@@ -24,7 +26,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     return req.cookies?.access_token || null;
   }
 
-  async validate(payload: { sub?: string; refreshTokenId?: string }) {
+  async validate(
+    request: Request,
+    payload: { sub?: string; refreshTokenId?: string },
+  ) {
     if (!payload.sub || !payload.refreshTokenId) {
       throw new UnauthorizedException();
     }
@@ -44,6 +49,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       },
     });
     if (!user) throw new UnauthorizedException();
+    const language = requestMailLanguage(request);
+    if (language && user.language !== language) {
+      // Mails follow the language the account last used, written only when
+      // it changes.
+      void this.prisma.user
+        .update({ where: { id: user.id }, data: { language } })
+        .catch(() => undefined);
+    }
     assertEmailVerificationAccess(user);
     return user;
   }

@@ -53,6 +53,12 @@ Environment variables that are only available when running Pingvin Share with Do
 | `CADDY_DISABLED`  | `false`       | Configures if Pingvin Share is starting built-in Caddy. If set to `true`, Caddy will not be started. If disabled, you must configure your reverse proxy to correctly map all paths. Refer to the [official Caddyfile](https://github.com/stonith404/pingvin-share/blob/main/reverse-proxy/Caddyfile) for guidance.                                                            |
 | `PUID` and `PGID` | `1000`        | The user and group ID of the user who should run Pingvin Share inside the Docker container and owns the files that are mounted with the volume. You can get the `PUID` and `GUID` of your user on your host machine by using the command `id`. For more information see [this article](https://docs.linuxserver.io/general/understanding-puid-and-pgid/#using-the-variables). |
 
+## SMTP security
+
+- With a username or password, credentials are only sent inside TLS: implicit TLS on port 465, STARTTLS on any other port. A server that does not accept STARTTLS is refused before authentication.
+- Certificates are always verified when credentials are set. The option to trust unverified certificates only applies to a relay without credentials. A stored combination of both is reported in the startup log and on the SMTP settings page, and a save that keeps it is refused.
+- For a relay whose certificate comes from your own authority, mount its certificate bundle (PEM) in the container and set `SMTP_TLS_CA_FILE` to its path. It is trusted for SMTP only, on top of the usual authorities, and the server name is still checked. The file is read when a connection pool is created: restart the instances after replacing it. An unreadable file stops mail delivery and is reported in the log.
+
 ## Encrypted settings
 
 Passwords, API secrets, signing keys, identifiers and service addresses of the configuration table can be encrypted with a key kept outside the database. Without `CONFIG_ENCRYPTION_KEY_FILE`, settings are stored as before.

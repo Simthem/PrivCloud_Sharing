@@ -1934,7 +1934,11 @@ export default {
   "admin.config.smtp.allow-unauthorized-certificates":
     "Faire confiance aux certificats de serveurs SMTP non autorisés",
   "admin.config.smtp.allow-unauthorized-certificates.description":
-    "Ne permettez ceci que si vous avez besoin de faire confiance aux certificats autosignés.",
+    "Seulement pour un relais sans identifiants. Avec un nom d'utilisateur ou un mot de passe, les certificats sont toujours vérifiés : ajoutez plutôt votre propre autorité avec SMTP_TLS_CA_FILE.",
+  "admin.config.smtp.unverified-warning.title":
+    "Vérification des certificats imposée",
+  "admin.config.smtp.unverified-warning.description":
+    "Les certificats non vérifiés sont acceptés alors que des identifiants SMTP sont configurés. Le serveur ignore cette option et vérifie les certificats, un relais autosigné sera donc refusé. Désactivez l'option, ou donnez au serveur votre autorité avec SMTP_TLS_CA_FILE.",
   "admin.config.oauth.allow-registration": "Autoriser l'inscription",
   "admin.config.oauth.allow-registration.description":
     "Permettre aux utilisateurs de s'inscrire via leur identifiant social",
@@ -2063,6 +2067,7 @@ export default {
   "admin.config.notify.logo-success":
     "Logo mis à jour avec succès. La mise à jour sur le site peut prendre quelques minutes.",
   "admin.config.notify.no-changes": "Aucune modification à enregistrer.",
+  "admin.config.secret-set": "Défini. Saisissez une nouvelle valeur pour le remplacer.",
   "admin.config.category.s3": "S3",
   "admin.config.s3.enabled": "Activé",
   "admin.config.s3.enabled.description":

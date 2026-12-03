@@ -52,7 +52,7 @@ export default function SigningActionButton({
           const cached = window.sessionStorage.getItem(
             `signing.link-key:${action.path.slice("/sign/".length)}`,
           );
-          if (cached && /^[A-Za-z0-9_-]{43}$/.test(cached)) key = cached;
+          if (cached && /^[A-Za-z0-9_-]{43,44}$/.test(cached)) key = cached;
         } catch {
           /* Storage may be unavailable in this browser. */
         }

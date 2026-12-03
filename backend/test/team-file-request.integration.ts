@@ -158,6 +158,130 @@ async function main() {
         },
       },
     });
+    const aclFolder = await prisma.teamFolder.create({
+      data: { teamId: team.id, name: "File ACLs", storagePrefix: randomUUID() },
+    });
+    const aclShare = await prisma.share.create({
+      data: {
+        creatorId: creator.id,
+        teamFolderId: aclFolder.id,
+        expiration: new Date(Date.now() + 86_400_000),
+      },
+    });
+    const fileIds = Array.from({ length: 151 }, () => randomUUID());
+    await prisma.file.createMany({
+      data: fileIds.map((id) => ({
+        id,
+        shareId: aclShare.id,
+        name: id,
+        size: "1",
+      })),
+    });
+    const recipientMemberId = members.find(
+      (member) => member.userId === recipient.id,
+    )!.id;
+    const quietMemberId = members.find(
+      (member) => member.userId === quiet.id,
+    )!.id;
+    const originalRule = await prisma.fileAccess.create({
+      data: {
+        fileId: fileIds[0],
+        memberId: recipientMemberId,
+        permission: "READ",
+      },
+    });
+    const grant = await prisma.accessGrant.create({
+      data: {
+        encryptedFileKey: randomUUID(),
+        ephemeralPublicKey: randomUUID(),
+        nonce: randomUUID(),
+        grantorId: creator.id,
+        userId: quiet.id,
+        fileId: fileIds[0],
+      },
+    });
+    const aclService = new TeamService(
+      prisma as never,
+      {} as never,
+      config as never,
+      {} as never,
+      notifications as never,
+      outbox,
+      {} as never,
+    );
+    aclService.logAccess = async () => {};
+    const updateAcl = (first: string, second: string) =>
+      aclService.setFileAccess(
+        team.id,
+        aclFolder.id,
+        {
+          fileIds,
+          members: [
+            { memberId: recipientMemberId, permission: first },
+            {
+              memberId: quietMemberId,
+              permission: second,
+              canRequestSignature: false,
+            },
+          ],
+        },
+        creator.id,
+      );
+    await updateAcl("WRITE", "DENY");
+    const rules = await prisma.fileAccess.findMany({
+      where: { fileId: { in: fileIds } },
+    });
+    assert.equal(rules.length, 302);
+    assert.ok(
+      rules.every((r) =>
+        r.memberId === recipientMemberId
+          ? r.permission === "WRITE" && r.canRequestSignature && r.canShareE2E
+          : r.permission === "DENY" && !r.canRequestSignature && !r.canShareE2E,
+      ),
+    );
+    const retainedRule = rules.find((r) => r.id === originalRule.id);
+    assert.deepEqual(retainedRule?.createdAt, originalRule.createdAt);
+    assert.equal(
+      (await prisma.accessGrant.findUniqueOrThrow({ where: { id: grant.id } }))
+        .status,
+      "REVOKED",
+    );
+
+    await prisma.$executeRaw`
+      CREATE TRIGGER reject_later_file_acl_batch BEFORE UPDATE ON "FileAccess"
+      WHEN NEW."permission" = 'ADMIN'
+        AND (SELECT count(*) FROM "FileAccess" WHERE "permission" = 'ADMIN') >= 150
+      BEGIN SELECT RAISE(ABORT, 'fixture rejects a later batch'); END
+    `;
+    await assert.rejects(updateAcl("ADMIN", "NONE"));
+    assert.equal(
+      await prisma.fileAccess.count({
+        where: { fileId: { in: fileIds }, permission: "ADMIN" },
+      }),
+      0,
+    );
+    assert.equal(
+      await prisma.fileAccess.count({
+        where: { fileId: { in: fileIds }, permission: "DENY" },
+      }),
+      151,
+    );
+    await prisma.$executeRaw`DROP TRIGGER reject_later_file_acl_batch`;
+    await updateAcl("READ", "NONE");
+    const remaining = await prisma.fileAccess.findMany({
+      where: { fileId: { in: fileIds } },
+    });
+    assert.equal(remaining.length, 151);
+    assert.ok(
+      remaining.every(
+        (r) =>
+          r.permission === "READ" && !r.canRequestSignature && !r.canShareE2E,
+      ),
+    );
+    console.log(
+      "Batched SQLite file ACLs preserve grants, overrides and rollback",
+    );
+
     const dto = {
       id: randomUUID(),
       folderId: folder.id,

@@ -25,6 +25,7 @@ import { OAuthSignInDto } from "./dto/oauthSignIn.dto";
 import { ErrorPageException } from "./exceptions/errorPage.exception";
 import { OAuthProvider } from "./provider/oauthProvider.interface";
 import { StepUpService } from "../auth/stepUp.service";
+import { provenAccountEmail } from "src/signing/signing-identity.util";
 
 const OAUTH_LINK_AUDIENCE = "oauth-link";
 const MAILED_LINK_TTL_MS = 30 * 60 * 1000;
@@ -366,7 +367,9 @@ export class OAuthService implements OnModuleInit {
       user.email &&
       !user.emailDomainOnly &&
       !throughLink &&
-      account.emailVerifiedAt
+      // The no-SMTP exemption marks an address verified without proof.
+      (await provenAccountEmail(this.prisma, account.id))?.toLowerCase() ===
+        account.email.toLowerCase()
     ) {
       await this.link(
         account.id,

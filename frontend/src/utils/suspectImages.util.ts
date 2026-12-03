@@ -121,7 +121,6 @@ export async function* suspectImages(
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   const task = pdfjs.getDocument({
     data: new Uint8Array(await file.arrayBuffer()),
-    isEvalSupported: false,
     maxImageSize: MAX_PIXELS,
     stopAtErrors: true,
   });
@@ -149,7 +148,11 @@ export async function* suspectImages(
       const height = Math.ceil(viewport.height);
       const canvas = renderCanvas(width, height);
       try {
-        await page.render({ canvasContext: canvas.context, viewport }).promise;
+        await page.render({
+          canvas: null,
+          canvasContext: canvas.context,
+          viewport,
+        }).promise;
         const seen = new Set<string>();
         for (let i = 0; i < operators.fnArray.length; i++) {
           if (operators.fnArray[i] !== pdfjs.OPS.paintImageXObject) continue;

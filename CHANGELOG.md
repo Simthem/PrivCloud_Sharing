@@ -1,3 +1,131 @@
+## [1.26.12](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.26.11...v1.26.12) (2026-12-03)
+
+### Features
+
+- Mails follow the recipient's language: the account remembers French or
+  English from the site language (or the device language for the app), and
+  the Team audit report, the Team key rotation reminder, the Team invitation,
+  the passkey notice and every configurable template (download
+  notifications and summaries, Team shares, password reset, provider link,
+  reverse share) go out in that language alone. A template's default text
+  keeps its language and its configured translation serves the other one.
+  A recipient without an account or a known language still gets both
+  languages. The User table gets a nullable language column, filled in as
+  accounts use the site.
+- Download and Team share notifications include English templates by
+  default. The weekly download summary keeps failed deliveries eligible
+  for retry, and mail providers receive generic names for encrypted shares.
+
+### Security
+
+- DOMPurify 3.5.0 through the frontend override, used by the web app and by
+  isomorphic-dompurify 3.19.0 (sanitizer advisory fixed in 3.5.0, with a
+  public proof of concept). The web app dependency tests check it.
+- fflate CVE-2026-142183 (SNYK-JS-FFLATE-23401432, ZIP64 entry count
+  driving the central directory loop): no fixed release exists. The local
+  ZIP preflight already refuses such an archive before the loop starts. A
+  regression test rejects the 98-byte proof of concept in all six entry
+  points, sync and async, and the Snyk policy and the VEX document record
+  it. Both fflate exceptions are reviewed until 2027-01-07.
+- pg-protocol CVE-2026-142201 (SNYK-JS-PGPROTOCOL-23400642, NUL bytes in
+  startup parameters): no fixed release exists. This edition stores its
+  data in SQLite and never loads pg-protocol. Recorded in the
+  root and backend Snyk policies, since Snyk reads the one next to each
+  manifest, and in the VEX document.
+- The provider PKCE verifier cookie is HttpOnly and follows the secure
+  cookie setting, like the state cookie.
+- Team rotations record the first content rewrite before changing stored
+  files. A rotation that may have rewritten files retains its wrapped
+  recovery material and cannot be cancelled or cleared through the Team
+  key reset action.
+- A signing request addressed by e-mail only accepts the key of an account
+  whose address is proven (mailed link, administrator, directory or
+  provider). The automatic exemption of an instance without SMTP no longer
+  counts as proof.
+- A signature request on a Team folder share follows the Team rules from
+  every page, so a refusal on the file also applies to its uploader.
+- Changing the settings or the seats of a Team from the administration
+  asks for a step-up confirmation.
+- A provider sign-in only joins an existing local account whose address
+  was proven by a mailed link or an administrator, which closes the
+  takeover of an account created in advance under the victim's address.
+  A provider re-authentication from the future or without a valid time is
+  refused.
+- A TOTP backup code is spent once even when two requests present it at
+  the same time.
+- OAuth callbacks require the state cookie of the browser that started the
+  flow, compared in constant time. An empty state with no cookie used to
+  pass, which allowed a forced sign-in. The OIDC nonce is always read from
+  that cookie and must be present, ID tokens are only accepted with an
+  asymmetric signature, and Google, Microsoft, OIDC providers announcing
+  S256 and GitHub now use PKCE. GitHub receives its client secret in the
+  request body instead of the URL.
+  During the first rolling upgrade, `OAUTH_PROVIDER_PKCE_ENABLED=false`
+  can defer new provider challenges until the rollback image supports
+  them. Callbacks can complete PKCE exchanges in either mode.
+- A signing passkey of an account with an authenticator app can no longer
+  be enrolled with a mailed code alone: the confirmation asks for the
+  password and authentication code, a passkey or a fresh provider sign-in.
+- The administration no longer receives the stored value of secret
+  settings (SMTP, directory and signing passwords, keys). The page shows
+  that a value is set, a new value still replaces it.
+- Request bodies of share completion, upload tokens, Team folder renaming,
+  deletion confirmations, Team keys and member preferences are validated:
+  an object or an oversized value in place of text is refused.
+- pdfjs-dist 6.5.438 (AIKIDO-2026-169371 CSS injection through font names
+  and super-linear parsing, AIKIDO-2026-990697 unbounded AcroForm font
+  sizing). The vector reader of the signature placement follows the new
+  path format.
+- Node.js 24.22.3 (CVE-2026-123862 to CVE-2026-123877, CVE-2026-106071,
+  CVE-2026-126051), source archive checked against the GPG signed release
+  checksums.
+- Removing a file from a share stored on disk also deletes the prepared
+  archive and upload leftovers that still held it. The share then stops
+  offering that archive.
+- The image init copies default assets through confined directory handles,
+  so a link swapped into the volume during the copy cannot redirect it.
+- The dependency build stage starts from the pinned `debian:trixie-slim`
+  digest with the official Node.js 24.22.3 archive, checked against its
+  SHA-256, instead of `node:24-slim` (Debian 12). The Caddy and init
+  builders use the official Go 1.26.11 archive on the same base instead of
+  `golang:1.26.11-alpine`, whose OpenSSL, musl and zlib packages carried
+  known CVEs. CI jobs run Node.js 24.22.3 pinned by digest.
+- Dependencies through npm overrides: cross-spawn 7.1.1 (CVE-2026-137199,
+  CVE-2026-137197), mysql2 3.26.0 pulled by Prisma (CVE-2026-139877, SQL
+  injection), minimatch 11.0.10 pulled by archiver (CVE-2026-140006,
+  CVE-2026-140007, CVE-2026-140008), glob 14.0.6 pulled by `@nestjs/cli`
+  (GHSA-qxr8-q827-836c) and axios 1.21.1 (CVE-2026-139876, prototype
+  pollution). The web app dependency tests check these versions.
+- The backend and documentation lockfiles move to terser 5.51.4
+  (GHSA-6jpm-p5cq-9q44), ws 7.5.14 and 8.23.1 (GHSA-37g9-w4hg-h9qr) and
+  http-proxy-middleware 3.0.11 (GHSA-hvp5-3mrg-q5hg, GHSA-vp89-2qrg-8fwc).
+- Mail sent with SMTP credentials always goes through TLS: implicit TLS
+  on port 465, STARTTLS on any other port. A relay that refuses STARTTLS
+  gets no credentials. Certificates are verified whenever credentials are
+  set, and the option to trust unverified certificates only applies to a
+  relay without credentials. A stored combination of both is reported in
+  the startup log and on the SMTP settings page, and a save that keeps it
+  is refused before the step-up confirmation is spent. Settings saved
+  together are all checked before any is written. `SMTP_TLS_CA_FILE`
+  trusts a private authority for SMTP only, on top of the usual ones. See
+  "SMTP security" in the configuration documentation.
+- The Node builder stage pins its image as
+  `NODE_BUILDER_IMAGE@sha256:NODE_BUILDER_SHA256`, so Checkov CKV_DOCKER_7
+  sees a pinned base. A local build maps the pinned reference to a loaded
+  cache with `--build-context`.
+
+### Bug Fixes
+
+- The SMTP settings list both accounts in the same order: address, host,
+  port, username, password.
+- Signature requests on an end-to-end encrypted share whose key carries
+  the content v2 floor are sent again. That key is 44 characters long and
+  the signer's key envelope only accepted 43, so the request failed in the
+  browser before reaching the server, with a generic error. A key that
+  cannot be sealed for a signer no longer blocks the request: the signer
+  then opens it with the link or the key mail sent by the requester, and
+  the envelope is added when the requester opens the request.
+
 ## [1.26.11](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.26.10...v1.26.11) (2026-11-24)
 
 ### Security

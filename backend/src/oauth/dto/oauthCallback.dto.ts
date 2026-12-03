@@ -7,7 +7,11 @@ export class OAuthCallbackDto {
   @IsString()
   state: string;
 
-  // Populated by the controller from the state cookie -- not from the query string.
+  // Populated by the controller from the state cookie.
   @IsOptional()
   nonce?: string;
+
+  // Populated by the controller from the PKCE cookie.
+  @IsOptional()
+  codeVerifier?: string;
 }

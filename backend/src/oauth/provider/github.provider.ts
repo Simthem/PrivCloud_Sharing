@@ -4,6 +4,7 @@ import { OAuthCallbackDto } from "../dto/oauthCallback.dto";
 import { OAuthSignInDto } from "../dto/oauthSignIn.dto";
 import { ErrorPageException } from "../exceptions/errorPage.exception";
 import {
+  AuthEndpointOptions,
   AuthEndpointResult,
   OAuthProvider,
   OAuthToken,
@@ -13,7 +14,10 @@ import {
 export class GitHubProvider implements OAuthProvider<GitHubToken> {
   constructor(private config: ConfigService) {}
 
-  getAuthEndpoint(state: string): Promise<AuthEndpointResult> {
+  getAuthEndpoint(
+    state: string,
+    options: AuthEndpointOptions = {},
+  ): Promise<AuthEndpointResult> {
     return Promise.resolve({
       url:
         "https://github.com/login/oauth/authorize?" +
@@ -23,26 +27,37 @@ export class GitHubProvider implements OAuthProvider<GitHubToken> {
             this.config.get("general.appUrl") + "/api/oauth/callback/github",
           state: state,
           scope: "user:email",
+          ...(options.codeChallenge
+            ? {
+                code_challenge: options.codeChallenge,
+                code_challenge_method: "S256",
+              }
+            : {}),
         }).toString(),
     });
   }
 
   async getToken(query: OAuthCallbackDto): Promise<OAuthToken<GitHubToken>> {
-    const res = await fetch(
-      "https://github.com/login/oauth/access_token?" +
-        new URLSearchParams({
-          client_id: this.config.get("oauth.github-clientId"),
-          client_secret: this.config.get("oauth.github-clientSecret"),
-          code: query.code,
-        }).toString(),
-      {
-        method: "post",
-        headers: {
-          Accept: "application/json",
-        },
+    // Credentials travel in the body, never in the URL.
+    const res = await fetch("https://github.com/login/oauth/access_token", {
+      method: "post",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
       },
-    );
+      body: new URLSearchParams({
+        client_id: this.config.get("oauth.github-clientId"),
+        client_secret: this.config.get("oauth.github-clientSecret"),
+        code: query.code,
+        ...(query.codeVerifier ? { code_verifier: query.codeVerifier } : {}),
+      }),
+      signal: AbortSignal.timeout(15_000),
+      redirect: "error",
+    });
     const token = (await res.json()) as GitHubToken;
+    if (!res.ok || !token.access_token) {
+      throw new ErrorPageException("invalid_token");
+    }
     return {
       accessToken: token.access_token,
       tokenType: token.token_type,

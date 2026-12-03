@@ -2,6 +2,18 @@
 # `npm run security:snyk:code` from the repository root for the complete scan.
 version: v1.25.0
 
+# Snyk Open Source reads this file for the backend manifest. Keep the entries
+# below identical to their copies in the root .snyk.
+ignore:
+  # No pg-protocol release neutralizes NUL bytes in startup parameters.
+  SNYK-JS-PGPROTOCOL-23400642:
+    - "* > pg-protocol@1.15.0":
+        reason: >
+          This edition stores its data in SQLite through
+          @prisma/adapter-better-sqlite3. @prisma/adapter-pg and pg-protocol
+          are installed but never loaded, so no startup message is built.
+        expires: "2027-01-07T00:00:00.000Z"
+
 exclude:
   code:
     - node_modules/**
