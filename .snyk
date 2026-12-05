@@ -189,6 +189,9 @@ exclude:
     - backend/test/**
     - bridge/test/**
     - frontend/test/**
+    # The contractor kit fixture signs with a WebAuthn ES256 (P-256) passkey.
+    - frontend/public/verification/contractor/test/fixture.mjs
+    - verification/contractor/test/fixture.mjs
 
 # ---------------------------------------------------------------------------
 # REVIEWED FALSE POSITIVES - Snyk Code (SAST)

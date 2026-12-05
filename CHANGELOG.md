@@ -113,6 +113,12 @@
   `NODE_BUILDER_IMAGE@sha256:NODE_BUILDER_SHA256`, so Checkov CKV_DOCKER_7
   sees a pinned base. A local build maps the pinned reference to a loaded
   cache with `--build-context`.
+- PKCE (S256) challenges use the one-shot `crypto.hash` SHA-256 that RFC 7636
+  requires. CodeQL js/insufficient-password-hash read the 256-bit random
+  verifier as a password through a cookie lookup in a test, which the test
+  no longer does. Slow password hashes would break every provider exchange.
+- Snyk Code skips the contractor kit fixture, whose WebAuthn ES256 passkey
+  proof is set by the standard.
 
 ### Bug Fixes
 

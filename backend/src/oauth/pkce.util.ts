@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "crypto";
+import { hash, randomBytes } from "crypto";
 import type { Response } from "express";
 
 export const PKCE_COOKIE_SUFFIX = "verifier";
@@ -11,7 +11,7 @@ export function createPkcePair() {
 }
 
 export function pkceChallengeOf(verifier: string) {
-  return createHash("sha256").update(verifier).digest("base64url");
+  return hash("sha256", verifier, "base64url");
 }
 
 export function isPkceVerifier(value: unknown): value is string {

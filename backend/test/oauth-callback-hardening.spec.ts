@@ -53,7 +53,8 @@ testCase(
     try {
       delete process.env.OAUTH_PROVIDER_PKCE_ENABLED;
       const challenge = startProviderPkce(response, "oidc", 600_000, true);
-      const verifier = cookies.get("oauth_oidc_verifier");
+      const [[cookieName, verifier]] = [...cookies];
+      assert.equal(cookieName, "oauth_oidc_verifier");
       assert.ok(isPkceVerifier(verifier));
       assert.equal(challenge, pkceChallengeOf(verifier));
 
