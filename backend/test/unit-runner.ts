@@ -44,6 +44,8 @@ const specs = [
   "test/upload-resend-idempotency.spec.ts",
   "test/owner-single-part-upload.spec.ts",
   "test/signing-request-validation.spec.ts",
+  "test/share-never-expires.spec.ts",
+  "test/reverse-share-duration.spec.ts",
   ...collectSpecs(path.resolve("src")),
   ...collectSpecs(path.resolve("test")),
   path.resolve("..", "scripts", "docker", "entrypoint.test.mjs"),

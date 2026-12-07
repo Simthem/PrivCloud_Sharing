@@ -28,6 +28,7 @@ export type TeamFileRequest = {
   creator: FileRequestUser;
   folder: { id: string; name: string } | null;
   expiresAt: string;
+  maxShareDuration?: string | null;
   createdAt: string;
   status: "OPEN" | "CLOSED" | "EXPIRED";
   canWrite: boolean;
@@ -40,6 +41,7 @@ export type CreateTeamFileRequest = {
   note?: string;
   recipientIds: string[];
   expiresAt?: string;
+  maxShareDuration?: string;
   recipientScope: "ALL" | "SELECTED";
   sendEmail: boolean;
 };

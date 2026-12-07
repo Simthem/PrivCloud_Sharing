@@ -76,6 +76,12 @@ import {
   signatureFileOf,
 } from "../../utils/fileMetadata.util";
 import useUser from "../../hooks/user.hook";
+import ShareDurationField, {
+  ShareDurationLimit,
+  shareDurationDefaults,
+  shareDurationError,
+  shareDurationValue,
+} from "../../components/share/ShareDurationField";
 
 // The link row and the shares it received share one background.
 const RECEIVED_BACKGROUND = "var(--mantine-color-default-hover)";
@@ -149,10 +155,16 @@ const RsKeyDisplay = ({ rsKey }: { rsKey: string }) => {
 const EditExpirationBody = ({
   reverseShareId,
   maxExpiration: _maxExpiration,
+  permanent,
+  maxShareDuration,
+  durationLimit,
   onSaved,
 }: {
   reverseShareId: string;
   maxExpiration: Timespan;
+  permanent: boolean;
+  maxShareDuration?: string | null;
+  durationLimit: ShareDurationLimit;
   onSaved: () => void;
 }) => {
   const t = useTranslate();
@@ -162,20 +174,34 @@ const EditExpirationBody = ({
       never_expires: false,
       expiration_num: 1,
       expiration_unit: "-days",
+      ...shareDurationDefaults(maxShareDuration),
     },
   });
 
   const handleSubmit = form.onSubmit(async (values) => {
-    const shareExpiration = values.never_expires
-      ? "never"
-      : values.expiration_num + values.expiration_unit;
-
-    // RS link expiration is independent from share.maxExpiration.
+    const durationError = shareDurationError(values, durationLimit, t);
+    if (durationError) {
+      form.setFieldError("maxDurationNum", durationError);
+      return;
+    }
+    const maxDuration = shareDurationValue(values, durationLimit);
 
     try {
-      await shareService.updateReverseShare(reverseShareId, {
-        shareExpiration,
-      });
+      await shareService.updateReverseShare(
+        reverseShareId,
+        permanent
+          ? { maxShareDuration: maxDuration }
+          : {
+              ...(["never_expires", "expiration_num", "expiration_unit"].some(
+                (field) => form.isDirty(field),
+              ) && {
+                shareExpiration: values.never_expires
+                  ? "never"
+                  : values.expiration_num + values.expiration_unit,
+              }),
+              maxShareDuration: maxDuration,
+            },
+      );
       toast.success(t("account.reverseShares.notify.expiration-updated"));
       onSaved();
     } catch {
@@ -186,86 +212,95 @@ const EditExpirationBody = ({
   return (
     <form onSubmit={handleSubmit}>
       <Stack gap="sm">
-        <Grid align={form.errors.expiration_num ? "center" : "flex-end"}>
-          <Grid.Col span={{ base: 12, xs: 6 }}>
-            <NumberInput
-              min={1}
-              max={99999}
-              decimalScale={0}
-              variant="filled"
-              label={t("account.reverseShares.modal.expiration.label")}
-              disabled={form.values.never_expires}
-              {...form.getInputProps("expiration_num")}
+        {!permanent && (
+          <>
+            <Grid align={form.errors.expiration_num ? "center" : "flex-end"}>
+              <Grid.Col span={{ base: 12, xs: 6 }}>
+                <NumberInput
+                  min={1}
+                  max={99999}
+                  decimalScale={0}
+                  variant="filled"
+                  label={t("account.reverseShares.modal.expiration.label")}
+                  disabled={form.values.never_expires}
+                  {...form.getInputProps("expiration_num")}
+                />
+              </Grid.Col>
+              <Grid.Col span={{ base: 12, xs: 6 }}>
+                <Select
+                  disabled={form.values.never_expires}
+                  {...form.getInputProps("expiration_unit")}
+                  data={[
+                    {
+                      value: "-minutes",
+                      label:
+                        form.values.expiration_num == 1
+                          ? t("upload.modal.expires.minute-singular")
+                          : t("upload.modal.expires.minute-plural"),
+                    },
+                    {
+                      value: "-hours",
+                      label:
+                        form.values.expiration_num == 1
+                          ? t("upload.modal.expires.hour-singular")
+                          : t("upload.modal.expires.hour-plural"),
+                    },
+                    {
+                      value: "-days",
+                      label:
+                        form.values.expiration_num == 1
+                          ? t("upload.modal.expires.day-singular")
+                          : t("upload.modal.expires.day-plural"),
+                    },
+                    {
+                      value: "-weeks",
+                      label:
+                        form.values.expiration_num == 1
+                          ? t("upload.modal.expires.week-singular")
+                          : t("upload.modal.expires.week-plural"),
+                    },
+                    {
+                      value: "-months",
+                      label:
+                        form.values.expiration_num == 1
+                          ? t("upload.modal.expires.month-singular")
+                          : t("upload.modal.expires.month-plural"),
+                    },
+                    ...(durationLimit.allowYears
+                      ? [
+                          {
+                            value: "-years",
+                            label:
+                              form.values.expiration_num == 1
+                                ? t("upload.modal.expires.year-singular")
+                                : t("upload.modal.expires.year-plural"),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </Grid.Col>
+            </Grid>
+            <Checkbox
+              label={t("upload.modal.expires.never-long")}
+              {...form.getInputProps("never_expires", { type: "checkbox" })}
             />
-          </Grid.Col>
-          <Grid.Col span={{ base: 12, xs: 6 }}>
-            <Select
-              disabled={form.values.never_expires}
-              {...form.getInputProps("expiration_unit")}
-              data={[
+            <Text
+              fs="italic"
+              size="xs"
+              style={{ color: "var(--mantine-color-gray-6)" }}
+            >
+              {getExpirationPreview(
                 {
-                  value: "-minutes",
-                  label:
-                    form.values.expiration_num == 1
-                      ? t("upload.modal.expires.minute-singular")
-                      : t("upload.modal.expires.minute-plural"),
+                  neverExpires: t("account.reverseShare.never-expires"),
+                  expiresOn: t("account.reverseShare.expires-on"),
                 },
-                {
-                  value: "-hours",
-                  label:
-                    form.values.expiration_num == 1
-                      ? t("upload.modal.expires.hour-singular")
-                      : t("upload.modal.expires.hour-plural"),
-                },
-                {
-                  value: "-days",
-                  label:
-                    form.values.expiration_num == 1
-                      ? t("upload.modal.expires.day-singular")
-                      : t("upload.modal.expires.day-plural"),
-                },
-                {
-                  value: "-weeks",
-                  label:
-                    form.values.expiration_num == 1
-                      ? t("upload.modal.expires.week-singular")
-                      : t("upload.modal.expires.week-plural"),
-                },
-                {
-                  value: "-months",
-                  label:
-                    form.values.expiration_num == 1
-                      ? t("upload.modal.expires.month-singular")
-                      : t("upload.modal.expires.month-plural"),
-                },
-                {
-                  value: "-years",
-                  label:
-                    form.values.expiration_num == 1
-                      ? t("upload.modal.expires.year-singular")
-                      : t("upload.modal.expires.year-plural"),
-                },
-              ]}
-            />
-          </Grid.Col>
-        </Grid>
-        <Checkbox
-          label={t("upload.modal.expires.never-long")}
-          {...form.getInputProps("never_expires", { type: "checkbox" })}
-        />
-        <Text
-          fs="italic"
-          size="xs"
-          style={{ color: "var(--mantine-color-gray-6)" }}
-        >
-          {getExpirationPreview(
-            {
-              neverExpires: t("account.reverseShare.never-expires"),
-              expiresOn: t("account.reverseShare.expires-on"),
-            },
-            form,
-          )}
-        </Text>
+                form,
+              )}
+            </Text>
+          </>
+        )}
+        <ShareDurationField form={form} limit={durationLimit} />
         <Button type="submit" mt="xs">
           <FormattedMessage id="common.button.save" />
         </Button>
@@ -323,6 +358,14 @@ const MyShares = () => {
     refetchOnWindowFocus: false,
   });
 
+  const shareLimit = config.getTimespan("share.maxExpiration");
+  const unlimited = !!user?.isAdmin || shareLimit.value === 0;
+  const durationLimit: ShareDurationLimit = {
+    allowNever: unlimited,
+    allowYears: !!user?.isAdmin,
+    max: unlimited ? null : shareLimit,
+  };
+
   const deleteShareMutation = useMutation({
     mutationFn: (shareId: string) => shareService.remove(shareId, true),
     onSuccess: () => {
@@ -349,30 +392,68 @@ const MyShares = () => {
     if (selectedRs.size === reverseShares.length) setSelectedRs(new Set());
     else setSelectedRs(new Set(reverseShares.map((rs) => rs.id)));
   };
-  const bulkDeleteRs = () => {
-    if (selectedRs.size === 0) return;
-    const count = selectedRs.size;
+  const isLinkEnded = (reverseShare: MyReverseShare) => {
+    const end = dayjs(reverseShare.shareExpiration);
+    return end.unix() !== 0 && end.isBefore(dayjs());
+  };
+  const confirmDeleteLinks = (links: MyReverseShare[]) => {
+    const count = links.length;
+    if (count === 0) return;
+    const files = links.reduce(
+      (sum, link) =>
+        sum +
+        link.shares.reduce((n, share) => n + (share.files?.length ?? 0), 0),
+      0,
+    );
     modals.openConfirmModal({
-      title: t("account.reverseShares.bulk-delete.title", { count }),
+      title:
+        count === 1
+          ? t("account.reverseShares.modal.delete.title")
+          : t("account.reverseShares.bulk-delete.title", { count }),
       children: (
-        <Text size="sm">
-          <FormattedMessage
-            id="account.reverseShares.bulk-delete.description"
-            values={{ count }}
-          />
-        </Text>
+        <Stack gap="xs">
+          <Text size="sm">
+            <FormattedMessage
+              id={
+                count === 1
+                  ? "account.reverseShares.modal.delete.description"
+                  : "account.reverseShares.bulk-delete.description"
+              }
+              values={{ count }}
+            />
+          </Text>
+          {files > 0 && (
+            <Text size="sm" fw={600} c="red">
+              <FormattedMessage
+                id="account.reverseShares.delete.files-warning"
+                values={{ files }}
+              />
+            </Text>
+          )}
+        </Stack>
       ),
       labels: {
-        confirm: t("common.button.delete"),
+        confirm:
+          files > 0
+            ? t("account.reverseShares.delete.confirm-files", { count })
+            : t("common.button.delete"),
         cancel: t("common.button.cancel"),
       },
       confirmProps: { color: "red" },
       onConfirm: () => {
-        selectedRs.forEach((id) => deleteReverseShareMutation.mutate(id));
-        setSelectedRs(new Set());
+        links.forEach((link) => deleteReverseShareMutation.mutate(link.id));
+        setSelectedRs((prev) => {
+          const next = new Set(prev);
+          links.forEach((link) => next.delete(link.id));
+          return next;
+        });
       },
     });
   };
+  const bulkDeleteRs = () =>
+    confirmDeleteLinks(
+      (reverseShares ?? []).filter((link) => selectedRs.has(link.id)),
+    );
 
   // -- Copier le lien reverse share avec fragment E2E si applicable --
   // Cache des clés K_rs déchiffrées : reverseShareId -> base64url de K_rs
@@ -613,6 +694,9 @@ const MyShares = () => {
         <EditExpirationBody
           reverseShareId={reverseShare.id}
           maxExpiration={config.getTimespan("share.maxExpiration")}
+          permanent={dayjs(reverseShare.shareExpiration).unix() === 0}
+          maxShareDuration={reverseShare.maxShareDuration}
+          durationLimit={durationLimit}
           onSaved={() => {
             queryClient.invalidateQueries({ queryKey: ["myReverseShares"] });
             modals.closeAll();
@@ -671,6 +755,7 @@ const MyShares = () => {
               refetch,
               configuredMaxShareSize?.maxSize,
               !!user?.fileMetaV1ReverseShareWrite,
+              durationLimit,
             )
           }
           leftSection={<TbPlus size={20} />}
@@ -783,7 +868,7 @@ const MyShares = () => {
                   <Text size="xs" c="dimmed">
                     {dayjs(reverseShare.shareExpiration).unix() === 0
                       ? t("account.shares.table.expiry-never")
-                      : `${t("account.reverseShares.table.expires")} ${dayjs(reverseShare.shareExpiration).format("L")}`}
+                      : `${t(isLinkEnded(reverseShare) ? "account.reverseShares.table.ended" : "account.reverseShares.table.expires")} ${dayjs(reverseShare.shareExpiration).format("L")}`}
                   </Text>
                   {dayjs(reverseShare.shareExpiration).unix() !== 0 && (
                     <Text size="xs" c="dimmed">
@@ -805,57 +890,45 @@ const MyShares = () => {
                       <TbKey />
                     </ActionIcon>
                   )}
-                  {dayjs(reverseShare.shareExpiration).unix() !== 0 && (
-                    <ActionIcon
-                      color="blue"
-                      variant="light"
-                      size={28}
-                      onClick={() => handleEditExpiration(reverseShare)}
-                    >
-                      <TbPencil />
-                    </ActionIcon>
+                  <ActionIcon
+                    color="blue"
+                    variant="light"
+                    size={28}
+                    onClick={() => handleEditExpiration(reverseShare)}
+                  >
+                    <TbPencil />
+                  </ActionIcon>
+                  {!isLinkEnded(reverseShare) && (
+                    <>
+                      <ActionIcon
+                        color="teal"
+                        variant="light"
+                        size={28}
+                        onClick={() => handleCopyReverseShareLink(reverseShare)}
+                      >
+                        <TbCopy />
+                      </ActionIcon>
+                      <ActionIcon
+                        color="grape"
+                        variant="light"
+                        size={28}
+                        onClick={async () => {
+                          let link = `${config.getString("general.appUrl")}/upload/${reverseShare.token}`;
+                          const rsKeyEncoded = await unwrapRsKey(reverseShare);
+                          if (rsKeyEncoded) link += `#key=${rsKeyEncoded}`;
+                          showQrCodeModal(modals, link);
+                        }}
+                      >
+                        <TbQrcode />
+                      </ActionIcon>
+                    </>
                   )}
-                  <ActionIcon
-                    color="teal"
-                    variant="light"
-                    size={28}
-                    onClick={() => handleCopyReverseShareLink(reverseShare)}
-                  >
-                    <TbCopy />
-                  </ActionIcon>
-                  <ActionIcon
-                    color="grape"
-                    variant="light"
-                    size={28}
-                    onClick={async () => {
-                      let link = `${config.getString("general.appUrl")}/upload/${reverseShare.token}`;
-                      const rsKeyEncoded = await unwrapRsKey(reverseShare);
-                      if (rsKeyEncoded) link += `#key=${rsKeyEncoded}`;
-                      showQrCodeModal(modals, link);
-                    }}
-                  >
-                    <TbQrcode />
-                  </ActionIcon>
                   <ActionIcon
                     color="red"
                     variant="light"
                     size={28}
                     onClick={() => {
-                      modals.openConfirmModal({
-                        title: t("account.reverseShares.modal.delete.title"),
-                        children: (
-                          <Text size="sm">
-                            <FormattedMessage id="account.reverseShares.modal.delete.description" />
-                          </Text>
-                        ),
-                        confirmProps: { color: "red" },
-                        labels: {
-                          confirm: t("common.button.delete"),
-                          cancel: t("common.button.cancel"),
-                        },
-                        onConfirm: () =>
-                          deleteReverseShareMutation.mutate(reverseShare.id),
-                      });
+                      confirmDeleteLinks([reverseShare]);
                     }}
                   >
                     <TbTrash />
@@ -1128,8 +1201,10 @@ const MyShares = () => {
                       </Table.Td>
                       <Table.Td>
                         {dayjs(reverseShare.shareExpiration).unix() === 0
-                          ? "Never"
-                          : dayjs(reverseShare.shareExpiration).format("LLL")}
+                          ? t("account.shares.table.expiry-never")
+                          : isLinkEnded(reverseShare)
+                            ? `${t("account.reverseShares.table.ended")} ${dayjs(reverseShare.shareExpiration).format("LLL")}`
+                            : dayjs(reverseShare.shareExpiration).format("LLL")}
                       </Table.Td>
                       <Table.Td>
                         <Group justify="right" gap={4} wrap="nowrap">
@@ -1147,74 +1222,54 @@ const MyShares = () => {
                               </ActionIcon>
                             </Tooltip>
                           )}
-                          {dayjs(reverseShare.shareExpiration).unix() !== 0 && (
-                            <Tooltip
-                              label={t("account.reverseShares.table.expires")}
+                          <Tooltip
+                            label={t("account.reverseShares.table.expires")}
+                          >
+                            <ActionIcon
+                              color="blue"
+                              variant="light"
+                              size={25}
+                              onClick={() => handleEditExpiration(reverseShare)}
                             >
+                              <TbPencil />
+                            </ActionIcon>
+                          </Tooltip>
+                          {!isLinkEnded(reverseShare) && (
+                            <>
                               <ActionIcon
-                                color="blue"
+                                color="teal"
                                 variant="light"
                                 size={25}
                                 onClick={() =>
-                                  handleEditExpiration(reverseShare)
+                                  handleCopyReverseShareLink(reverseShare)
                                 }
                               >
-                                <TbPencil />
+                                <TbCopy />
                               </ActionIcon>
-                            </Tooltip>
+                              <ActionIcon
+                                color="grape"
+                                variant="light"
+                                size={25}
+                                onClick={async () => {
+                                  let link = `${config.getString("general.appUrl")}/upload/${reverseShare.token}`;
+                                  const rsKeyEncoded =
+                                    await unwrapRsKey(reverseShare);
+                                  if (rsKeyEncoded) {
+                                    link += `#key=${rsKeyEncoded}`;
+                                  }
+                                  showQrCodeModal(modals, link);
+                                }}
+                              >
+                                <TbQrcode />
+                              </ActionIcon>
+                            </>
                           )}
-                          <ActionIcon
-                            color="teal"
-                            variant="light"
-                            size={25}
-                            onClick={() =>
-                              handleCopyReverseShareLink(reverseShare)
-                            }
-                          >
-                            <TbCopy />
-                          </ActionIcon>
-                          <ActionIcon
-                            color="grape"
-                            variant="light"
-                            size={25}
-                            onClick={async () => {
-                              let link = `${config.getString("general.appUrl")}/upload/${reverseShare.token}`;
-                              const rsKeyEncoded =
-                                await unwrapRsKey(reverseShare);
-                              if (rsKeyEncoded) {
-                                link += `#key=${rsKeyEncoded}`;
-                              }
-                              showQrCodeModal(modals, link);
-                            }}
-                          >
-                            <TbQrcode />
-                          </ActionIcon>
                           <ActionIcon
                             color="red"
                             variant="light"
                             size={25}
                             onClick={() => {
-                              modals.openConfirmModal({
-                                title: t(
-                                  "account.reverseShares.modal.delete.title",
-                                ),
-                                children: (
-                                  <Text size="sm">
-                                    <FormattedMessage id="account.reverseShares.modal.delete.description" />
-                                  </Text>
-                                ),
-                                confirmProps: {
-                                  color: "red",
-                                },
-                                labels: {
-                                  confirm: t("common.button.delete"),
-                                  cancel: t("common.button.cancel"),
-                                },
-                                onConfirm: () =>
-                                  deleteReverseShareMutation.mutate(
-                                    reverseShare.id,
-                                  ),
-                              });
+                              confirmDeleteLinks([reverseShare]);
                             }}
                           >
                             <TbTrash />

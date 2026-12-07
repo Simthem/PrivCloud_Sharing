@@ -1,7 +1,7 @@
 {
   "name": "privcloud-sharing-frontend",
   "license": "AGPL-3.0-only",
-  "version": "1.26.12",
+  "version": "1.26.13",
   "scripts": {
     "postinstall": "node ../scripts/patch-fflate.cjs",
     "dev": "node ../scripts/patch-fflate.cjs && node scripts/copy-pdf-worker.mjs && next dev --webpack",
@@ -37,7 +37,7 @@
     "@techstark/opencv-js": "5.0.0-release.1",
     "@yume-chan/libde265": "1.0.0",
     "altcha": "^3.1.0",
-    "axios": "1.21.1",
+    "axios": "1.22.0",
     "clsx": "^2.1.1",
     "cookies-next": "^4.2.1",
     "dayjs": "^1.11.20",
@@ -66,7 +66,7 @@
     "react-intl": "^7.1.14",
     "sharp": "0.35.5",
     "three": "0.186.1",
-    "undici": "7.30.2",
+    "undici": "7.30.4",
     "utif2": "4.1.0",
     "xlsx": "file:vendor/xlsx-0.20.3.tgz",
     "yup": "^1.4.0"
@@ -80,7 +80,7 @@
     "@types/react-dom": "19.3.0",
     "@types/three": "0.186.0",
     "@typescript-eslint/parser": "^8.60.0",
-    "axios": "1.21.1",
+    "axios": "1.22.0",
     "braces": "file:./vendor/brace-patterns",
     "eslint": "^10.8.0",
     "eslint-config-prettier": "^10.1.8",
@@ -99,16 +99,19 @@
     "js-yaml": "5.4.2",
     "minimatch": "11.0.10",
     "picomatch": "4.0.7",
-    "axios": "1.21.1",
+    "axios": "1.22.0",
     "next": "16.4.5",
     "sharp": "$sharp",
     "nanoid": "5.1.16",
     "dompurify": "3.5.0",
     "follow-redirects": "1.16.2",
-    "undici": "7.30.2",
+    "undici": "7.30.4",
     "braces": "$braces",
     "parse5": ">=8.1.1",
-    "highlight.js": "11.12.0"
+    "highlight.js": "11.12.0",
+    "@mantine/emotion": {
+      "html-react-parser": "6.1.10"
+    }
   },
   "browserslist": [
     "last 2 Chrome versions",

@@ -73,6 +73,19 @@ export function getSafeZipEntryName(file: FileLike): string {
   return getUploadRelativePath(file) || file.name;
 }
 
+/** A distinct zip entry for each file, even when several shares hold the same name. */
+export const uniqueZipEntryName = (name: string, used: Set<string>) => {
+  let candidate = name;
+  const dot = name.lastIndexOf(".");
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const extension = dot > 0 ? name.slice(dot) : "";
+  for (let copy = 2; used.has(candidate.toLowerCase()); copy++) {
+    candidate = `${stem} (${copy})${extension}`;
+  }
+  used.add(candidate.toLowerCase());
+  return candidate;
+};
+
 export function attachUploadRelativePath<T extends UploadPathFile>(
   file: T,
   rawPath?: string,

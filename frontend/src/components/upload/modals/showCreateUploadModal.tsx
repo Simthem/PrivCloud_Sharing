@@ -51,12 +51,15 @@ const showCreateUploadModal = (
     enableE2EKeyEmailSharing: boolean;
     userHasE2E: boolean;
     maxExpiration: Timespan;
+    isAdmin?: boolean;
     anonymousMaxExpiration: Timespan;
     shareIdLength: number;
     simplified: boolean;
     captchaEnabled?: boolean;
     preselectedTeamFolderId?: string;
     teamFileRequestId?: string;
+    /** The request sets how long the files stay. */
+    fixedLifetime?: boolean;
   },
   files: FileUpload[],
   uploadCallback: (_createShare: CreateShare, _files: FileUpload[]) => void,
@@ -138,11 +141,14 @@ const CreateUploadModalBody = ({
     userHasE2E: boolean;
     enableE2EKeyEmailSharing: boolean;
     maxExpiration: Timespan;
+    isAdmin?: boolean;
     anonymousMaxExpiration: Timespan;
     shareIdLength: number;
     captchaEnabled?: boolean;
     preselectedTeamFolderId?: string;
     teamFileRequestId?: string;
+    /** The request sets how long the files stay. */
+    fixedLifetime?: boolean;
   };
   pastRecipients?: string[];
 }) => {
@@ -459,7 +465,7 @@ const CreateUploadModalBody = ({
               />
             </Group>
           )}
-          {!options.isReverseShare && (
+          {!options.isReverseShare && !options.fixedLifetime && (
             <>
               <Grid align={form.errors.expiration_num ? "center" : "flex-end"}>
                 <Grid.Col span={{ base: 12, xs: 6 }}>
@@ -513,13 +519,17 @@ const CreateUploadModalBody = ({
                             ? t("upload.modal.expires.month-singular")
                             : t("upload.modal.expires.month-plural"),
                       },
-                      {
-                        value: "-years",
-                        label:
-                          form.values.expiration_num == 1
-                            ? t("upload.modal.expires.year-singular")
-                            : t("upload.modal.expires.year-plural"),
-                      },
+                      ...(options.isAdmin
+                        ? [
+                            {
+                              value: "-years",
+                              label:
+                                form.values.expiration_num == 1
+                                  ? t("upload.modal.expires.year-singular")
+                                  : t("upload.modal.expires.year-plural"),
+                            },
+                          ]
+                        : []),
                     ]}
                   />
                 </Grid.Col>
@@ -841,6 +851,7 @@ const SimplifiedCreateUploadModalModal = ({
     enableEmailRecepients: boolean;
     enableE2EKeyEmailSharing: boolean;
     maxExpiration: Timespan;
+    isAdmin?: boolean;
     anonymousMaxExpiration: Timespan;
     shareIdLength: number;
     captchaEnabled?: boolean;

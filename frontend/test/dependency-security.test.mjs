@@ -27,11 +27,11 @@ function assertFixedVersion(actual, minimum) {
 test("the frontend locks fixed Next.js, Axios, DOMPurify, follow-redirects, highlight.js and Undici versions", () => {
   for (const [name, minimum] of [
     ["next", "16.4.5"],
-    ["axios", "1.21.0"],
+    ["axios", "1.22.0"],
     ["dompurify", "3.5.0"],
     ["highlight.js", "11.12.0"],
     ["follow-redirects", "1.16.2"],
-    ["undici", "7.30.1"],
+    ["undici", "7.30.4"],
   ]) {
     const version = frontendLock.packages[`node_modules/${name}`].version;
     assertFixedVersion(version, minimum);
@@ -83,7 +83,7 @@ test("all frontend and backend Undici copies retain the October security fixes",
     const lock = JSON.parse(
       readFileSync(new URL("./package-lock.json", manifestUrl), "utf8"),
     );
-    assertFixedVersion(manifest.overrides.undici, "7.30.1");
+    assertFixedVersion(manifest.overrides.undici, "7.30.4");
     assert.equal(
       lock.packages[""].dependencies?.undici,
       manifest.dependencies.undici,
@@ -120,7 +120,7 @@ test("all frontend and backend Undici copies retain the October security fixes",
 
 test("backend and documentation locks retain their security fixes", () => {
   for (const [directory, name, minimum] of [
-    ["backend", "axios", "1.21.0"],
+    ["backend", "axios", "1.22.0"],
     ["backend", "fast-uri", "3.1.9"],
     ["docs", "fast-uri", "3.1.9"],
   ]) {
@@ -177,4 +177,16 @@ test("the proxy dependency no longer installs the vulnerable sprintf-js logger",
       ),
     );
   }
+});
+
+test("the Mantine SSR style parser only reaches fixed domutils copies", () => {
+  assert.equal(
+    frontend.overrides["@mantine/emotion"]["html-react-parser"],
+    "6.1.10",
+  );
+  const copies = Object.entries(frontendLock.packages).filter(([location]) =>
+    location.endsWith("node_modules/domutils"),
+  );
+  assert.ok(copies.length > 0);
+  for (const [, entry] of copies) assertFixedVersion(entry.version, "4.1.0");
 });

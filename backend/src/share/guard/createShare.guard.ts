@@ -35,9 +35,13 @@ export class CreateShareGuard extends JwtGuard {
       throw new UnauthorizedException();
     }
 
-    const isReverseShareTokenValid =
-      await this.reverseShareService.isValid(reverseShareTokenId);
-
-    return isReverseShareTokenValid;
+    if (await this.reverseShareService.isValid(reverseShareTokenId)) {
+      return true;
+    }
+    const shareId = String(request.params?.shareId ?? request.params?.id ?? "");
+    return (
+      !!shareId &&
+      this.reverseShareService.canFinishUpload(reverseShareTokenId, shareId)
+    );
   }
 }

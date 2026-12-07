@@ -1217,13 +1217,17 @@ const Upload = ({
         userHasE2E:
           !user?.e2eAutoGenerationDisabled &&
           (!!user?.hasEncryptionKey || !!getUserKey()),
-        maxExpiration: config.getTimespan("share.maxExpiration"),
+        maxExpiration: user?.isAdmin
+          ? { value: 0, unit: "days" }
+          : config.getTimespan("share.maxExpiration"),
+        isAdmin: !!user?.isAdmin,
         anonymousMaxExpiration: config.getTimespan(
           "share.anonymousMaxExpiration",
         ),
         shareIdLength: config.getNumber("share.shareIdLength"),
         simplified: simplified && !qRequestId,
         teamFileRequestId: qRequestId,
+        fixedLifetime: !!fileRequest.data?.maxShareDuration,
         captchaEnabled: !user && config.getBoolean("altcha.enabled"),
         preselectedTeamFolderId: qTeamFolderId,
       },

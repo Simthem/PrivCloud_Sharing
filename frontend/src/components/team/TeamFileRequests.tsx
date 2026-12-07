@@ -21,7 +21,16 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
+import { useForm } from "@mantine/form";
 import { TbFileUpload } from "react-icons/tb";
+import ShareDurationField, {
+  ShareDurationLimit,
+  ShareDurationValues,
+  shareDurationDefaults,
+  shareDurationError,
+  shareDurationValue,
+} from "../share/ShareDurationField";
+import useConfig from "../../hooks/config.hook";
 import useUser from "../../hooks/user.hook";
 import useTeamKey from "../../hooks/useTeamKey.hook";
 import useFileRequestInfos from "../../hooks/useFileRequestInfos.hook";
@@ -49,6 +58,18 @@ export default function TeamFileRequests({ teamId }: { teamId?: string }) {
   const [subject, setSubject] = useState("");
   const [note, setNote] = useState("");
   const [deadline, setDeadline] = useState("");
+  const lifetime = useForm<ShareDurationValues>({
+    initialValues: shareDurationDefaults(null),
+  });
+  const config = useConfig();
+  const shareLimit = config.getTimespan("share.maxExpiration");
+  const unlimited = !!user?.isAdmin || shareLimit.value === 0;
+  const lifetimeLimit: ShareDurationLimit = {
+    allowNever: unlimited,
+    allowYears: !!user?.isAdmin,
+    max: unlimited ? null : shareLimit,
+  };
+  const lifetimeError = shareDurationError(lifetime.values, lifetimeLimit, t);
   const [offset, setOffset] = useState(0);
   const [closingId, setClosingId] = useState<string | null>(null);
   const teams = useQuery({
@@ -116,6 +137,7 @@ export default function TeamFileRequests({ teamId }: { teamId?: string }) {
           recipientScope,
           sendEmail,
           ...(deadline ? { expiresAt: new Date(deadline).toISOString() } : {}),
+          maxShareDuration: shareDurationValue(lifetime.values, lifetimeLimit),
         },
         user!.id,
         user!.fileMetaV1TeamWrite ? createTeamKey : null,
@@ -128,6 +150,7 @@ export default function TeamFileRequests({ teamId }: { teamId?: string }) {
       setSubject("");
       setNote("");
       setDeadline("");
+      lifetime.reset();
       setRecipientIds([]);
       setFolderId(null);
       refresh();
@@ -327,6 +350,10 @@ export default function TeamFileRequests({ teamId }: { teamId?: string }) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (lifetimeError) {
+              lifetime.setFieldError("maxDurationNum", lifetimeError);
+              return;
+            }
             if (!create.isPending) create.mutate();
           }}
         >
@@ -467,6 +494,11 @@ export default function TeamFileRequests({ teamId }: { teamId?: string }) {
               description={t("team.fileRequest.deadline.hint")}
               value={deadline}
               onChange={(e) => setDeadline(e.currentTarget.value)}
+            />
+            <ShareDurationField
+              form={lifetime}
+              limit={lifetimeLimit}
+              description={t("team.fileRequest.lifetime.description")}
             />
             <Group justify="flex-end">
               <Button

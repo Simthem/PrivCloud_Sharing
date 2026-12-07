@@ -1,3 +1,70 @@
+## [1.26.13](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.26.12...v1.26.13) (2026-12-07)
+
+### Features
+
+- Creating an upload link asks its owner how long the files dropped
+  through it stay available, with nothing prefilled, and the link list lets
+  the owner change it later. A drop expires that long after its own upload,
+  within the owner's current limit, whatever the uploader sends. Links
+  created before keep their behaviour: a limited link keeps its files until
+  it ends and a permanent one keeps the uploader's request, both within the
+  owner's limit. Only the administrator is offered years and never.
+- In a team folder, the selection bar downloads the selected files and a
+  Download all button above the list downloads the whole folder. Several
+  files arrive in one zip that reads each file from its own share, decrypts
+  the end-to-end encrypted ones with the team key and numbers identical
+  names. Only the files the member may download are included, and the
+  member is told how many were left out. Download all follows the extension
+  filter, and on a phone the filter and the button share one line.
+- A team file request asks its requester how long the files received through
+  it stay available, with nothing prefilled and within the requester's own
+  limit. The member who uploads no longer chooses it, and a request created
+  before keeps the uploader's choice.
+- The lifetime an owner gives the files of an upload link or a file request
+  counts from the end of each upload, so a long transfer loses none of it.
+
+### Security
+
+- axios 1.22.0 in the web app and the backend (pinned and overridden):
+  CVE-2026-144616, a server-side request forgery (SNYK-JS-AXIOS-23776539).
+  It no longer needs proxy-from-env, and the dependency tests require it.
+- undici 7.30.4 in the backend, the web app (through isomorphic-dompurify
+  and jsdom) and the docs and scripts overrides: CVE-2026-129981,
+  CVE-2026-132045, CVE-2026-133890, CVE-2026-135194, CVE-2026-137980,
+  CVE-2026-137987, CVE-2026-139823, CVE-2026-139829, CVE-2026-139839,
+  CVE-2026-139849, CVE-2026-141996, CVE-2026-141997 and CVE-2026-144348
+  (SNYK-JS-UNDICI-23775807 to 23775847). The dependency tests require it.
+- A visitor could get a share that never expires despite the anonymous
+  limit, because the check compared two dates by reference. The
+  share.maxExpiration limit set by the administrator now also applies to
+  signed-in accounts and to uploads through every upload link, 0 keeping
+  shares unlimited. The administrator is never limited, and the upload page
+  offers them the never expires box whatever the limit.
+- domutils CVE-2026-145158, CVE-2026-145164 to CVE-2026-145168
+  (SNYK-JS-DOMUTILS-23745866, 23745867, 23745869, 23745872, 23745877 and
+  23745880, unbounded allocation, quadratic searches and unbounded
+  recursion): @mantine/emotion 8.3.18 pulls html-react-parser 5, whose
+  htmlparser2 10 brings domutils 3.2.2. A scoped override moves it to
+  html-react-parser 6.1.10, with htmlparser2 12 and domutils 4.1.2. The
+  parser only reads back the Emotion style tags rendered by the server,
+  never user input. The web app dependency tests check every domutils copy.
+  The docs override domutils to 4.1.2 and css-select to 7.0.0 for
+  html-webpack-plugin and SVGO. cheerio 1.0.0-rc.12 keeps domutils 3.2.2,
+  since no cheerio release supports domutils 4. It only serves the blog
+  feed, which the docs disable. The docs Snyk policy records it until
+  2027-03-05, and the docs dependency tests check every other copy.
+
+### Bug Fixes
+
+- An upload link that ends no longer takes its received files with it. It
+  stays in the owner's list, marked ended and without its copy and QR code
+  actions, until the last of its files has expired, as it holds the key that
+  opens them. An upload already started may still finish within a day of the
+  link end, and no new upload can start.
+- Deleting an upload link, or a selection of them, states how many received
+  files will be permanently deleted and asks to confirm with Delete the link
+  and its files.
+
 ## [1.26.12](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.26.11...v1.26.12) (2026-12-03)
 
 ### Features

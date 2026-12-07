@@ -368,6 +368,7 @@ model ReverseShare {
   name                  String?
   token                 String   @unique @default(uuid())
   shareExpiration       DateTime
+  maxShareDuration      String?
   maxShareSize          String
   sendEmailNotification Boolean
   remainingUses         Int
@@ -1625,6 +1626,8 @@ model TeamFileRequest {
   note                   String?
   status                 String                     @default("OPEN")
   expiresAt              DateTime
+  // Lifetime the requester gives the files received, as on an upload link.
+  maxShareDuration       String?
   creatorId              String
   creator                User                       @relation("FileRequestCreator", fields: [creatorId], references: [id], onDelete: Cascade)
   teamId                 String

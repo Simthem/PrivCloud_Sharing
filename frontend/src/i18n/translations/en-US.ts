@@ -505,6 +505,8 @@ export default {
   "team.fileRequest.note.placeholder": "Details for the recipients",
   "team.fileRequest.deadline": "Deadline (optional)",
   "team.fileRequest.deadline.hint": "30 days by default, up to 365 days",
+  "team.fileRequest.lifetime.description":
+    "Files received through this request stay available this long after each upload, within your own limit.",
   "team.fileRequest.email": "Also send the request by email",
   "team.fileRequest.email.hint":
     "Each recipient will receive an individual message without the request subject, note, files or encryption keys. Opening the link requires signing in.",
@@ -1059,6 +1061,11 @@ export default {
   "account.reverseShares.modal.link-type.limited":
     "Limited (custom expiration)",
   "account.reverseShares.modal.expiration.label": "Expiration",
+  "account.reverseShares.modal.max-duration.label":
+    "Maximum lifetime of received shares",
+  "account.reverseShares.modal.max-duration.placeholder": "Enter a duration",
+  "account.reverseShares.modal.max-duration.description":
+    "Files dropped through this link stay available this long after each upload, within your own limit.",
   "account.reverseShares.modal.expiration.minute-singular": "Minute",
   "account.reverseShares.modal.expiration.minute-plural": "Minutes",
   "account.reverseShares.modal.expiration.hour-singular": "Hour",
@@ -1137,6 +1144,11 @@ export default {
   "account.reverseShares.bulk-delete.description":
     "Do you really want to delete the {count} selected reverse share(s)? The uploaded files will be permanently removed.",
   "account.reverseShares.bulk-delete.button": "Delete ({count})",
+  "account.reverseShares.table.ended": "Ended on",
+  "account.reverseShares.delete.files-warning":
+    "{files, plural, one {The received file will be permanently deleted.} other {The # files received will be permanently deleted.}} This cannot be undone.",
+  "account.reverseShares.delete.confirm-files":
+    "{count, plural, one {Delete the link and its files} other {Delete the links and their files}}",
 
   // END /account/reverseShares
 
@@ -2943,6 +2955,11 @@ export default {
   // Floating bulk bar
   "team.folder.bulkBar.selected": "{count} file(s) selected",
   "team.folder.bulkBar.delete": "Delete",
+  "team.folder.bulkBar.download": "Download",
+  "team.folder.downloadAll": "Download all",
+  "team.folder.download.none": "None of these files can be downloaded.",
+  "team.folder.download.partial":
+    "{count, plural, one {# file cannot be downloaded and was left out.} other {# files cannot be downloaded and were left out.}}",
   "team.folder.bulkBar.manageRights": "Manage rights",
   // Shares section
   "team.folder.shares.title": "Linked shares ({count})",

@@ -81,6 +81,7 @@ export type CreateShare = {
 export type CreateReverseShare = {
   name?: string;
   shareExpiration: string;
+  maxShareDuration?: string;
   maxShareSize: string;
   maxUseCount: number;
   sendEmailNotification: boolean;
@@ -135,6 +136,7 @@ export type MyReverseShare = {
   encryptedName?: string | null;
   maxShareSize: string;
   shareExpiration: Date;
+  maxShareDuration?: string | null;
   remainingUses: number;
   publicAccess: boolean;
   token: string;

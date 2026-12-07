@@ -518,6 +518,8 @@ export default {
   "team.fileRequest.note.placeholder": "Précisions pour les destinataires",
   "team.fileRequest.deadline": "Échéance (facultatif)",
   "team.fileRequest.deadline.hint": "30 jours par défaut, 365 jours maximum",
+  "team.fileRequest.lifetime.description":
+    "Les fichiers reçus via cette demande restent disponibles pendant cette durée après chaque dépôt, dans la limite de votre propre plafond.",
   "team.fileRequest.email": "Envoyer aussi la demande par e-mail",
   "team.fileRequest.email.hint":
     "Chaque destinataire recevra un message individuel, sans sujet détaillé, note, fichier ni clé de chiffrement. Le lien exige une connexion au compte.",
@@ -1062,6 +1064,11 @@ export default {
   "account.reverseShares.modal.link-type.limited":
     "Limité (expiration configurable)",
   "account.reverseShares.modal.expiration.label": "Expiration",
+  "account.reverseShares.modal.max-duration.label":
+    "Durée maximale des partages reçus",
+  "account.reverseShares.modal.max-duration.placeholder": "Saisissez une durée",
+  "account.reverseShares.modal.max-duration.description":
+    "Les fichiers déposés via ce lien restent disponibles pendant cette durée après chaque dépôt, dans la limite de votre propre plafond.",
   "account.reverseShares.modal.expiration.minute-singular": "Minute",
   "account.reverseShares.modal.expiration.minute-plural": "Minutes",
   "account.reverseShares.modal.expiration.hour-singular": "Heure",
@@ -1135,6 +1142,11 @@ export default {
   "account.reverseShares.bulk-delete.description":
     "Voulez-vous vraiment supprimer les {count} partage(s) inversé(s) sélectionné(s) ? Les fichiers envoyés seront définitivement supprimés.",
   "account.reverseShares.bulk-delete.button": "Supprimer ({count})",
+  "account.reverseShares.table.ended": "Terminé le",
+  "account.reverseShares.delete.files-warning":
+    "{files, plural, one {Le fichier reçu sera définitivement supprimé.} other {Les # fichiers reçus seront définitivement supprimés.}} Cette action est irréversible.",
+  "account.reverseShares.delete.confirm-files":
+    "{count, plural, one {Supprimer le lien et ses fichiers} other {Supprimer les liens et leurs fichiers}}",
   // END /account/reverseShares
   // /admin
   "admin.title": "Administration",
@@ -2893,6 +2905,11 @@ export default {
   // Floating bulk bar
   "team.folder.bulkBar.selected": "{count} fichier(s) sélectionné(s)",
   "team.folder.bulkBar.delete": "Supprimer",
+  "team.folder.bulkBar.download": "Télécharger",
+  "team.folder.downloadAll": "Tout télécharger",
+  "team.folder.download.none": "Aucun de ces fichiers ne peut être téléchargé.",
+  "team.folder.download.partial":
+    "{count, plural, one {# fichier ne peut pas être téléchargé et a été exclu.} other {# fichiers ne peuvent pas être téléchargés et ont été exclus.}}",
   "team.folder.bulkBar.manageRights": "Gérer les droits",
   // Shares section
   "team.folder.shares.title": "Partages liés ({count})",

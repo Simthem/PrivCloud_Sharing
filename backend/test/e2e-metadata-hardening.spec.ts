@@ -274,8 +274,12 @@ testCase("grant DTO accepts one ML-KEM-768 ciphertext size", async () => {
 function reverseShareService() {
   const writes: Record<string, unknown>[] = [];
   const service = new ReverseShareService(
-    { get: () => 10000 } as never,
     {
+      get: (key: string) =>
+        key === "share.maxExpiration" ? { value: 0, unit: "days" } : 10000,
+    } as never,
+    {
+      user: { findUnique: async () => ({ isAdmin: false }) },
       reverseShare: {
         create: async ({ data }: { data: Record<string, unknown> }) => {
           writes.push(data);

@@ -115,12 +115,15 @@ export class JobsService {
   @Cron("0 * * * *")
   async deleteExpiredReverseShares() {
     await this.runExclusive("deleteExpiredReverseShares", async () => {
+      // An ended link stays until its last received share has expired, as it
+      // holds the key that opens them.
       const expiredReverseShares = await this.prisma.reverseShare.findMany({
         where: {
           shareExpiration: {
             gte: NEVER_EXPIRES_CUTOFF_DATE,
             lt: new Date(),
           },
+          shares: { none: {} },
         },
       });
 

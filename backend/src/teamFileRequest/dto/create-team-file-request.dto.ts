@@ -81,4 +81,8 @@ export class CreateTeamFileRequestDTO {
   @IsOptional()
   @IsDateString({ strict: true })
   expiresAt?: string;
+
+  @IsOptional()
+  @Matches(/^(never|[1-9][0-9]{0,4}-(minutes|hours|days|weeks|months|years))$/)
+  maxShareDuration?: string;
 }

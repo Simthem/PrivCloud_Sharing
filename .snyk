@@ -162,6 +162,37 @@ ignore:
           The vulnerable header-controlled method rewrite is disabled.
         expires: "2027-09-10T00:00:00.000Z"
 
+  # cheerio 1.0.0-rc.12 only serves the blog feed, which the docs disable.
+  SNYK-JS-DOMUTILS-23745866:
+    - "* > domutils@3.2.2":
+        reason: &cheerioBlogFeedReason >
+          Only cheerio 1.0.0-rc.12 of @docusaurus/plugin-content-blog keeps
+          domutils 3.2.2, since no cheerio release supports domutils 4. The
+          docs set blog: false, so the blog feed never loads cheerio, and the
+          static site is built from repository Markdown only. Every other
+          docs copy is overridden to domutils 4.1.2.
+        expires: &cheerioBlogFeedExpiry "2027-03-05T00:00:00.000Z"
+  SNYK-JS-DOMUTILS-23745867:
+    - "* > domutils@3.2.2":
+        reason: *cheerioBlogFeedReason
+        expires: *cheerioBlogFeedExpiry
+  SNYK-JS-DOMUTILS-23745869:
+    - "* > domutils@3.2.2":
+        reason: *cheerioBlogFeedReason
+        expires: *cheerioBlogFeedExpiry
+  SNYK-JS-DOMUTILS-23745872:
+    - "* > domutils@3.2.2":
+        reason: *cheerioBlogFeedReason
+        expires: *cheerioBlogFeedExpiry
+  SNYK-JS-DOMUTILS-23745877:
+    - "* > domutils@3.2.2":
+        reason: *cheerioBlogFeedReason
+        expires: *cheerioBlogFeedExpiry
+  SNYK-JS-DOMUTILS-23745880:
+    - "* > domutils@3.2.2":
+        reason: *cheerioBlogFeedReason
+        expires: *cheerioBlogFeedExpiry
+
 # ---------------------------------------------------------------------------
 # EXCLUDED FROM SNYK CODE
 # ---------------------------------------------------------------------------
@@ -181,6 +212,7 @@ ignore:
 #   frontend/test/auth-routing.test.mjs:87,114  a fake Team E2E key fragment;
 #     the test asserts that this value never reaches the sign-in request URL,
 #     so the literal is the subject of the test, not a credential.
+
 exclude:
   code:
     # Dependency CVEs belong to the lockfile-based Snyk Open Source scan.

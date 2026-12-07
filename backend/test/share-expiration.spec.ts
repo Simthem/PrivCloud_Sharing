@@ -7,7 +7,11 @@ import { ShareService } from "src/share/share.service";
 import { getAdminUploadStatus } from "src/share/admin-upload-status.util";
 import { ShareSecurityGuard } from "src/share/guard/shareSecurity.guard";
 import { ShareTokenSecurity } from "src/share/guard/shareTokenSecurity.guard";
-import { isShareExpired } from "src/share/share-expiration.util";
+import { ReverseShareService } from "src/reverseShare/reverseShare.service";
+import {
+  isShareExpired,
+  isUploadWindowClosed,
+} from "src/share/share-expiration.util";
 import { parseRelativeDateToAbsolute } from "src/utils/date.util";
 import { createUnitTestRunner } from "./unit-test";
 
@@ -160,6 +164,50 @@ testCase(
     } finally {
       JwtGuard.prototype.canActivate = originalAuth;
     }
+  },
+);
+
+testCase(
+  "an upload opened before its link ended may finish for a day",
+  async () => {
+    const ended = new Date("2026-10-20T08:00:00.000Z");
+    assert.equal(isUploadWindowClosed(ended, now), false);
+    assert.equal(isUploadWindowClosed(new Date(0), now), false);
+    assert.equal(
+      isUploadWindowClosed(new Date("2026-10-19T09:30:00.000Z"), now),
+      true,
+    );
+
+    const shares: Record<
+      string,
+      { reverseShareId: string; uploadLocked: boolean }
+    > = {
+      open: { reverseShareId: "rs", uploadLocked: false },
+      done: { reverseShareId: "rs", uploadLocked: true },
+      other: { reverseShareId: "rs2", uploadLocked: false },
+    };
+    const service: Omit<ReverseShareService, never> & { prisma: unknown } =
+      Object.create(ReverseShareService.prototype);
+    let linkEnd = new Date(Date.now() - 60 * 60 * 1000);
+    service.prisma = {
+      reverseShare: {
+        findUnique: async ({ where }: { where: { token: string } }) =>
+          where.token === "token"
+            ? { id: "rs", shareExpiration: linkEnd }
+            : null,
+      },
+      share: {
+        findUnique: async ({ where }: { where: { id: string } }) =>
+          shares[where.id] ?? null,
+      },
+    };
+    assert.equal(await service.canFinishUpload("token", "open"), true);
+    assert.equal(await service.canFinishUpload("token", "done"), false);
+    assert.equal(await service.canFinishUpload("token", "other"), false);
+    assert.equal(await service.canFinishUpload("token", "missing"), false);
+    assert.equal(await service.canFinishUpload("wrong", "open"), false);
+    linkEnd = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    assert.equal(await service.canFinishUpload("token", "open"), false);
   },
 );
 

@@ -5,10 +5,15 @@ import { BadRequestException, Injectable } from "@nestjs/common";
 import { ConfigService } from "src/config/config.service";
 import { FileService } from "src/file/file.service";
 import { PrismaService } from "src/prisma/prisma.service";
-import { parseRelativeDateToAbsolute } from "src/utils/date.util";
+import {
+  isNeverExpiresDate,
+  parseRelativeDateToAbsolute,
+} from "src/utils/date.util";
 import { isValidEncryptedReverseShareName } from "src/file/file-metadata-scheme";
 import { CreateReverseShareDTO } from "./dto/createReverseShare.dto";
 import { UpdateReverseShareDTO } from "./dto/updateReverseShare.dto";
+import { assertWithinCap, ownerCapOf } from "./owner-limit.util";
+import { isUploadWindowClosed } from "src/share/share-expiration.util";
 
 @Injectable()
 export class ReverseShareService {
@@ -24,6 +29,12 @@ export class ReverseShareService {
     encryptedNameAllowed = false,
   ) {
     const expirationDate = parseRelativeDateToAbsolute(data.shareExpiration);
+    if (data.maxShareDuration) {
+      await this.assertWithinOwnerLimit(
+        creatorId,
+        parseRelativeDateToAbsolute(data.maxShareDuration),
+      );
+    }
 
     // An encrypted name needs K_rs, replaces the readable one and follows the
     // owner's FILE_META_V1_REVERSE_SHARE_WRITE selection.
@@ -54,6 +65,7 @@ export class ReverseShareService {
         token: sealToken("reverseShare", randomUUID()),
         name: data.name,
         shareExpiration: expirationDate,
+        maxShareDuration: data.maxShareDuration ?? null,
         remainingUses: data.maxUseCount,
         maxShareSize: data.maxShareSize,
         sendEmailNotification: data.sendEmailNotification,
@@ -102,6 +114,7 @@ export class ReverseShareService {
         OR: [
           { shareExpiration: { gt: new Date() } },
           { shareExpiration: new Date(0) },
+          { shares: { some: { uploadLocked: true } } },
         ],
       },
       orderBy: {
@@ -128,6 +141,25 @@ export class ReverseShareService {
     }));
   }
 
+  async canFinishUpload(reverseShareToken: string, shareId: string) {
+    const reverseShare = await findByToken(
+      "reverseShare",
+      reverseShareToken,
+      (stored) =>
+        this.prisma.reverseShare.findUnique({
+          where: { token: stored },
+        }),
+    );
+    if (!reverseShare || isUploadWindowClosed(reverseShare.shareExpiration)) {
+      return false;
+    }
+    const share = await this.prisma.share.findUnique({
+      where: { id: shareId },
+      select: { reverseShareId: true, uploadLocked: true },
+    });
+    return share?.reverseShareId === reverseShare.id && !share.uploadLocked;
+  }
+
   async isValid(reverseShareToken: string) {
     const reverseShare = await findByToken(
       "reverseShare",
@@ -150,6 +182,57 @@ export class ReverseShareService {
     return !(isExpired || remainingUsesExceeded);
   }
 
+  /** share.maxExpiration, set by the administrator, bounds other accounts. */
+  private ownerLimit(creatorId: string) {
+    return ownerCapOf(this.prisma, this.config, creatorId);
+  }
+
+  private async assertWithinOwnerLimit(creatorId: string, expiration: Date) {
+    assertWithinCap(await this.ownerLimit(creatorId), expiration);
+  }
+
+  /**
+   * Expiration of a share uploaded through a link, decided by its owner and
+   * kept within the owner's current limit. Without a set lifetime a limited
+   * link keeps the files until it ends, and an older permanent link keeps the
+   * uploader's request up to the owner's default.
+   */
+  async shareExpirationFor(
+    reverseShare: {
+      creatorId: string;
+      shareExpiration: Date;
+      maxShareDuration: string | null;
+    },
+    requested: Date,
+  ) {
+    const cap = await this.ownerLimit(reverseShare.creatorId);
+    const max = this.config.get("share.maxExpiration");
+    const fallback = cap ? `${max.value}-${max.unit}` : "30-days";
+    const ceiling = parseRelativeDateToAbsolute(fallback);
+    const expiration = reverseShare.maxShareDuration
+      ? parseRelativeDateToAbsolute(reverseShare.maxShareDuration)
+      : !isNeverExpiresDate(reverseShare.shareExpiration)
+        ? reverseShare.shareExpiration
+        : isNeverExpiresDate(requested) || requested > ceiling
+          ? ceiling
+          : requested;
+    return cap && (isNeverExpiresDate(expiration) || expiration > cap)
+      ? cap
+      : expiration;
+  }
+
+  /** Expiration of a share given a lifetime by its owner, within their limit. */
+  lifetimeExpiration(ownerId: string, lifetime: string) {
+    return this.shareExpirationFor(
+      {
+        creatorId: ownerId,
+        shareExpiration: new Date(0),
+        maxShareDuration: lifetime,
+      },
+      new Date(0),
+    );
+  }
+
   async update(id: string, data: UpdateReverseShareDTO) {
     const existing = await this.prisma.reverseShare.findUnique({
       where: { id },
@@ -169,6 +252,14 @@ export class ReverseShareService {
       updateData.shareExpiration = parseRelativeDateToAbsolute(
         data.shareExpiration,
       );
+    }
+
+    if (data.maxShareDuration !== undefined) {
+      await this.assertWithinOwnerLimit(
+        existing.creatorId,
+        parseRelativeDateToAbsolute(data.maxShareDuration),
+      );
+      updateData.maxShareDuration = data.maxShareDuration;
     }
 
     if (data.encryptedReverseShareKey !== undefined) {

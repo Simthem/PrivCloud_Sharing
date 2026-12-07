@@ -66,6 +66,7 @@ import ExternalPreviewShareModal, {
 } from "../../../../components/team/external/ExternalPreviewShareModal";
 import useOpenedShares from "../../../../hooks/useOpenedShares.hook";
 import useFileDownloads from "../../../../hooks/useFileDownloads.hook";
+import useZipDownload from "../../../../hooks/useZipDownload.hook";
 import DownloadProgressIndicator from "../../../../components/share/DownloadProgressIndicator";
 import {
   openFileName,
@@ -178,6 +179,7 @@ const TeamFolderPage = () => {
   // E2E: resolved team key for preview/download
   const [teamKeyB64, setTeamKeyB64] = useState<string | null>(null);
   const downloads = useFileDownloads(teamKeyB64);
+  const zipDownload = useZipDownload(teamKeyB64);
 
   // Sorting & filtering state
   const [sortField, setSortField] = useState<
@@ -372,7 +374,7 @@ const TeamFolderPage = () => {
   const canWrite =
     isTeamAdmin || myPermission === "WRITE" || myPermission === "ADMIN";
   const canShareE2E = isTeamAdmin || serverAccess?.canShareE2E === true;
-  const _canDownloadFolder = isTeamAdmin || myPermission !== "NONE";
+  const canDownloadFolder = isTeamAdmin || myPermission !== "NONE";
 
   const invalidateFolderContentQueries = () => {
     void Promise.all(
@@ -674,6 +676,49 @@ const TeamFolderPage = () => {
     }
   };
 
+  const zipName = `${folder.name.replace(/[\\/:*?"<>|]/g, "_")}.zip`;
+
+  const downloadFiles = (files: TeamFolderFile[]) => {
+    const allowed = files.filter(
+      (f) =>
+        resolveFilePerms(f.id).canDownload &&
+        (!f.isE2EEncrypted || !!teamKeyB64),
+    );
+    if (allowed.length === 0) {
+      toast.error(t("team.folder.download.none"));
+      return;
+    }
+    if (allowed.length < files.length) {
+      toast.info(
+        t("team.folder.download.partial", {
+          count: files.length - allowed.length,
+        }),
+      );
+    }
+    if (allowed.length === 1) {
+      void downloads.start(allowed[0]);
+    } else {
+      void zipDownload.start(allowed, zipName);
+    }
+  };
+
+  const zipDownloadAction = (label: string, files: () => TeamFolderFile[]) =>
+    zipDownload.progress !== null ? (
+      <DownloadProgressIndicator
+        progress={zipDownload.progress}
+        onCancel={zipDownload.cancel}
+      />
+    ) : (
+      <Button
+        size={isMobile ? "xs" : "sm"}
+        variant="light"
+        leftSection={<TbDownload size={16} />}
+        onClick={() => downloadFiles(files())}
+      >
+        {label}
+      </Button>
+    );
+
   const confirmBulkDelete = () => {
     const filesToDelete = allFiles
       .filter((f) => selectedFiles.has(`${f.shareId}-${f.id}`))
@@ -927,22 +972,52 @@ const TeamFolderPage = () => {
                   )}
                 </ActionIcon>
               </Tooltip>
-              {availableExtensions.length > 1 && (
-                <MultiSelect
-                  size="xs"
-                  w={240}
-                  leftSection={<TbFilter size={14} />}
-                  label={t("team.folder.filter.label")}
-                  placeholder={t("team.folder.filter.placeholder")}
-                  data={availableExtensions}
-                  value={filterExtensions}
-                  onChange={setFilterExtensions}
-                  clearable
-                  searchable
-                />
-              )}
-              {filterExtensions.length > 0 && (
-                <Text size="xs" c="dimmed" mt={22}>
+              <Group
+                gap="sm"
+                wrap="nowrap"
+                align="flex-end"
+                style={{
+                  flex:
+                    isMobile && availableExtensions.length > 1
+                      ? "1 1 100%"
+                      : "1 1 auto",
+                  minWidth: 0,
+                }}
+              >
+                {availableExtensions.length > 1 && (
+                  <MultiSelect
+                    size="xs"
+                    w={isMobile ? undefined : 240}
+                    style={isMobile ? { flex: 1, minWidth: 0 } : undefined}
+                    leftSection={<TbFilter size={14} />}
+                    label={t("team.folder.filter.label")}
+                    placeholder={t("team.folder.filter.placeholder")}
+                    data={availableExtensions}
+                    value={filterExtensions}
+                    onChange={setFilterExtensions}
+                    clearable
+                    searchable
+                  />
+                )}
+                {filterExtensions.length > 0 && !isMobile && (
+                  <Text size="xs" c="dimmed" mb={6}>
+                    {t("team.folder.filter.showing", {
+                      count: filteredSortedFiles.length,
+                      total: allFiles.length,
+                    })}
+                  </Text>
+                )}
+                {canDownloadFolder && (
+                  <Box ml="auto" style={{ flexShrink: 0 }}>
+                    {zipDownloadAction(
+                      t("team.folder.downloadAll"),
+                      () => filteredSortedFiles,
+                    )}
+                  </Box>
+                )}
+              </Group>
+              {filterExtensions.length > 0 && isMobile && (
+                <Text size="xs" c="dimmed">
                   {t("team.folder.filter.showing", {
                     count: filteredSortedFiles.length,
                     total: allFiles.length,
@@ -1649,6 +1724,11 @@ const TeamFolderPage = () => {
                 })}
               </Text>
               <Group gap="sm">
+                {zipDownloadAction(t("team.folder.bulkBar.download"), () =>
+                  allFiles.filter((f) =>
+                    selectedFiles.has(`${f.shareId}-${f.id}`),
+                  ),
+                )}
                 <Button
                   size="sm"
                   variant="light"

@@ -12,7 +12,7 @@ import { PrismaService } from "src/prisma/prisma.service";
 import { TeamShareAccessService } from "src/share/team-share-access.service";
 import { anonymousShareSessionCookieName } from "src/share/anonymous-share-session.util";
 import { JwtGuard } from "../../auth/guard/jwt.guard";
-import { isShareExpired } from "../share-expiration.util";
+import { isUploadWindowClosed } from "../share-expiration.util";
 
 @Injectable()
 export class ShareOwnerGuard extends JwtGuard {
@@ -59,7 +59,7 @@ export class ShareOwnerGuard extends JwtGuard {
       if (
         share.reverseShare &&
         (share.uploadLocked ||
-          isShareExpired(share.reverseShare.shareExpiration))
+          isUploadWindowClosed(share.reverseShare.shareExpiration))
       ) {
         return false;
       }

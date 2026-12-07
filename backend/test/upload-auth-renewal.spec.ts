@@ -79,6 +79,8 @@ testCase(
       async () => {
         const guard = new CreateShareGuard(config, {
           isValid: async (token: string) => token === "valid",
+          canFinishUpload: async (token: string, shareId: string) =>
+            token === "ended" && shareId === "share",
         } as unknown as ReverseShareService);
         assert.equal(
           await guard.canActivate(context({ reverse_share_token: "valid" })),
@@ -87,6 +89,10 @@ testCase(
         assert.equal(
           await guard.canActivate(context({ reverse_share_token: "invalid" })),
           false,
+        );
+        assert.equal(
+          await guard.canActivate(context({ reverse_share_token: "ended" })),
+          true,
         );
       },
     );
@@ -153,12 +159,21 @@ testCase(
           ),
           true,
         );
+        assert.equal(
+          await guardFor({
+            reverseShare: {
+              token: "link",
+              shareExpiration: new Date(Date.now() - 1000),
+            },
+          }).canActivate(context({ anonymous_share_share_session: session })),
+          true,
+        );
         for (const closed of [
           { uploadLocked: true },
           {
             reverseShare: {
               token: "link",
-              shareExpiration: new Date(Date.now() - 1000),
+              shareExpiration: new Date(Date.now() - 25 * 60 * 60 * 1000),
             },
           },
         ]) {

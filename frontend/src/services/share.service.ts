@@ -18,7 +18,10 @@ import {
 import { completeSafeLineChallenge, refreshTokenOnce } from "./api.service";
 import { notifySafeLineChallenge } from "../utils/safeline-notify.util";
 import { translateOutsideContext } from "../hooks/useTranslate.hook";
-import { getSafeZipEntryName } from "../utils/uploadPath.util";
+import {
+  getSafeZipEntryName,
+  uniqueZipEntryName,
+} from "../utils/uploadPath.util";
 import {
   doesFileSupportPreview,
   resolveFileMimeType,
@@ -1142,6 +1145,118 @@ const downloadAllAsZipE2E = async (
   }
 };
 
+/**
+ * Zip of files taken from any number of shares. Each file is fetched from its
+ * own share and decrypted with `encodedKey` only when it is end-to-end
+ * encrypted.
+ */
+const downloadFilesAsZip = async (
+  files: {
+    id: string;
+    shareId: string;
+    name: string;
+    size?: string;
+    isE2EEncrypted?: boolean;
+  }[],
+  encodedKey: string | null,
+  zipName: string,
+  onProgress?: (_downloadedBytes: number, _totalBytes: number) => void,
+  signal?: AbortSignal,
+) => {
+  if (files.some((file) => file.isE2EEncrypted) && !encodedKey) {
+    throw new Error("Missing decryption key");
+  }
+  const target = await openSaveTarget(zipName);
+  if (target === "cancelled") return;
+
+  const [key, chunkSize] = await abortOnError(target, () =>
+    Promise.all([
+      encodedKey ? importKeyFromBase64(encodedKey) : null,
+      getChunkSize(),
+    ]),
+  );
+  const totalBytes = files.reduce(
+    (sum, file) => sum + (file.size ? parseInt(file.size) : 0),
+    0,
+  );
+  let downloadedBytes = 0;
+  const progress = createDownloadProgressReporter(onProgress, totalBytes);
+
+  let writeChain = Promise.resolve();
+  const blobParts: BlobPart[] = [];
+  const zip = new Zip();
+  zip.ondata = (_err, data) => {
+    const copy = new Uint8Array(data);
+    if (target) {
+      writeChain = writeChain.then(() => target.write(copy));
+    } else {
+      blobParts.push(copy);
+    }
+  };
+
+  const usedNames = new Set<string>();
+  try {
+    for (const file of files) {
+      const fileUrl = `/api/shares/${apiPathSegment(file.shareId)}/files/${apiPathSegment(file.id)}`;
+      const response = await fetchStreaming(fileUrl, signal);
+      const resumable = createResumableDownloadBody(fileUrl, response, signal);
+      const body = resumable.stream.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            downloadedBytes += chunk.length;
+            progress.update(downloadedBytes);
+            controller.enqueue(chunk);
+          },
+        }),
+      );
+
+      const entry = new ZipPassThrough(
+        uniqueZipEntryName(getSafeZipEntryName(file), usedNames),
+      );
+      zip.add(entry);
+
+      if (file.isE2EEncrypted && key) {
+        const cryptoRecord = getEncryptionRecordConfig(response, chunkSize);
+        for await (const chunk of decryptStream(
+          body,
+          key,
+          cryptoRecord.size,
+          resumable.totalSize,
+          cryptoRecord.exact,
+          undefined,
+          { fileId: file.id, shareId: file.shareId },
+        )) {
+          entry.push(chunk, false);
+        }
+      } else {
+        const reader = body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          entry.push(value, false);
+        }
+      }
+      entry.push(new Uint8Array(0), true);
+    }
+
+    zip.end();
+
+    if (target) {
+      await writeChain;
+      await target.close();
+    } else {
+      downloadDecryptedBlob(
+        new Blob(blobParts, { type: "application/zip" }),
+        zipName,
+      );
+    }
+    progress.complete(downloadedBytes);
+  } catch (e) {
+    if (target) await target.abort();
+    throw e;
+  }
+};
+
 const uploadFile = async (
   shareId: string,
   chunk: Blob | ArrayBuffer,
@@ -1351,7 +1466,11 @@ const removeReverseShare = async (id: string) => {
 
 const updateReverseShare = async (
   id: string,
-  data: { shareExpiration?: string; encryptedReverseShareKey?: string },
+  data: {
+    shareExpiration?: string;
+    maxShareDuration?: string;
+    encryptedReverseShareKey?: string;
+  },
 ) => {
   await api.patch(`/reverseShares/${apiPathSegment(id)}`, data);
 };
@@ -1703,6 +1822,7 @@ export default {
   downloadFileWithProgress,
   downloadAllAsZip,
   downloadAllAsZipE2E,
+  downloadFilesAsZip,
   downloadSelectedAsZip,
   downloadSelectedAsZipE2E,
   fetchDecryptedFile,

@@ -5,6 +5,10 @@ export class UpdateReverseShareDTO {
   @IsOptional()
   shareExpiration?: string;
 
+  @IsOptional()
+  @Matches(/^(never|[1-9][0-9]{0,4}-(minutes|hours|days|weeks|months|years))$/)
+  maxShareDuration?: string;
+
   @IsString()
   @IsOptional()
   @MaxLength(2000)

@@ -1,0 +1,39 @@
+# Snyk (https://snyk.io) policy for the docs manifest.
+#
+# Snyk Open Source only reads the .snyk file located next to the manifest
+# (here docs/package-lock.json). Keep the entries below identical to their
+# copies in the root .snyk.
+
+version: v1.25.0
+
+ignore:
+  # cheerio 1.0.0-rc.12 only serves the blog feed, which the docs disable.
+  SNYK-JS-DOMUTILS-23745866:
+    - "* > domutils@3.2.2":
+        reason: &cheerioBlogFeedReason >
+          Only cheerio 1.0.0-rc.12 of @docusaurus/plugin-content-blog keeps
+          domutils 3.2.2, since no cheerio release supports domutils 4. The
+          docs set blog: false, so the blog feed never loads cheerio, and the
+          static site is built from repository Markdown only. Every other
+          docs copy is overridden to domutils 4.1.2.
+        expires: &cheerioBlogFeedExpiry "2027-03-05T00:00:00.000Z"
+  SNYK-JS-DOMUTILS-23745867:
+    - "* > domutils@3.2.2":
+        reason: *cheerioBlogFeedReason
+        expires: *cheerioBlogFeedExpiry
+  SNYK-JS-DOMUTILS-23745869:
+    - "* > domutils@3.2.2":
+        reason: *cheerioBlogFeedReason
+        expires: *cheerioBlogFeedExpiry
+  SNYK-JS-DOMUTILS-23745872:
+    - "* > domutils@3.2.2":
+        reason: *cheerioBlogFeedReason
+        expires: *cheerioBlogFeedExpiry
+  SNYK-JS-DOMUTILS-23745877:
+    - "* > domutils@3.2.2":
+        reason: *cheerioBlogFeedReason
+        expires: *cheerioBlogFeedExpiry
+  SNYK-JS-DOMUTILS-23745880:
+    - "* > domutils@3.2.2":
+        reason: *cheerioBlogFeedReason
+        expires: *cheerioBlogFeedExpiry

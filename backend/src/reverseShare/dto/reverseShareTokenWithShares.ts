@@ -21,6 +21,9 @@ export class ReverseShareTokenWithShares extends OmitType(ReverseShareDTO, [
   remainingUses: number;
 
   @Expose()
+  maxShareDuration: string | null;
+
+  @Expose()
   @Type(() => MyShareSecurityDTO)
   security: MyShareSecurityDTO;
 

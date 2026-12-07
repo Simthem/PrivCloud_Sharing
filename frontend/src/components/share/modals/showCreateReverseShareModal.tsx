@@ -28,6 +28,12 @@ import { getExpirationPreview } from "../../../utils/date.util";
 import toast from "../../../utils/toast.util";
 import FileSizeInput from "../../core/FileSizeInput";
 import showCompletedReverseShareModal from "./showCompletedReverseShareModal";
+import ShareDurationField, {
+  ShareDurationLimit,
+  shareDurationDefaults,
+  shareDurationError,
+  shareDurationValue,
+} from "../ShareDurationField";
 import {
   generateEncryptionKey,
   exportKeyToBase64,
@@ -48,6 +54,11 @@ const showCreateReverseShareModal = (
   getReverseShares: () => void,
   planMaxShareSize?: number,
   encryptName = false,
+  durationLimit: ShareDurationLimit = {
+    allowNever: false,
+    allowYears: false,
+    max: null,
+  },
 ) => {
   const t = translateOutsideContext();
   return modals.openModal({
@@ -59,6 +70,7 @@ const showCreateReverseShareModal = (
         maxExpiration={maxExpiration}
         planMaxShareSize={planMaxShareSize}
         encryptName={encryptName}
+        durationLimit={durationLimit}
       />
     ),
   });
@@ -70,6 +82,7 @@ const Body = ({
   maxExpiration: _maxExpiration,
   planMaxShareSize,
   encryptName,
+  durationLimit,
 }: {
   getReverseShares: () => void;
   showSendEmailNotificationOption: boolean;
@@ -77,6 +90,7 @@ const Body = ({
   planMaxShareSize?: number;
   /** FILE_META_V1: the name of an E2E link is encrypted with its K_rs. */
   encryptName: boolean;
+  durationLimit: ShareDurationLimit;
 }) => {
   const modals = useModals();
   const t = useTranslate();
@@ -96,6 +110,7 @@ const Body = ({
       never_expires: false,
       simplified: !!(getCookie("reverse-share.simplified") ?? false),
       publicAccess: !!(getCookie("reverse-share.public-access") ?? true),
+      ...shareDurationDefaults(null),
     },
     validate: yupResolver(
       yup.object().shape({
@@ -119,7 +134,14 @@ const Body = ({
     setCookie("reverse-share.simplified", values.simplified);
     setCookie("reverse-share.public-access", values.publicAccess);
 
+    const durationError = shareDurationError(values, durationLimit, t);
+    if (durationError) {
+      form.setFieldError("maxDurationNum", durationError);
+      return;
+    }
+
     const isPersonal = values.linkType === "personal";
+    const isPermanent = isPersonal || values.never_expires;
 
     // RS link expiration is independent from share.maxExpiration.
     // No client-side validation against maxExpiration for RS links.
@@ -154,10 +176,10 @@ const Body = ({
       .createReverseShare({
         ...values,
         maxUseCount: isPersonal ? 1000 : values.maxUseCount,
-        shareExpiration:
-          isPersonal || form.values.never_expires
-            ? "never"
-            : values.expiration_num + values.expiration_unit,
+        shareExpiration: isPermanent
+          ? "never"
+          : values.expiration_num + values.expiration_unit,
+        maxShareDuration: shareDurationValue(values, durationLimit),
         maxShareSize: values.maxShareSize.toString(),
         encryptedReverseShareKey: wrappedKey,
         ...(encryptedName && { name: undefined, encryptedName }),
@@ -244,13 +266,17 @@ const Body = ({
                             ? t("upload.modal.expires.month-singular")
                             : t("upload.modal.expires.month-plural"),
                       },
-                      {
-                        value: "-years",
-                        label:
-                          form.values.expiration_num == 1
-                            ? t("upload.modal.expires.year-singular")
-                            : t("upload.modal.expires.year-plural"),
-                      },
+                      ...(durationLimit.allowYears
+                        ? [
+                            {
+                              value: "-years",
+                              label:
+                                form.values.expiration_num == 1
+                                  ? t("upload.modal.expires.year-singular")
+                                  : t("upload.modal.expires.year-plural"),
+                            },
+                          ]
+                        : []),
                     ]}
                   />
                 </Grid.Col>
@@ -278,6 +304,7 @@ const Body = ({
               </Text>
             </div>
           )}
+          <ShareDurationField form={form} limit={durationLimit} />
           <FileSizeInput
             label={t("account.reverseShares.modal.max-size.label")}
             value={form.values.maxShareSize}

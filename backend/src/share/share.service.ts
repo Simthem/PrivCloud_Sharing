@@ -28,6 +28,7 @@ import { PushService } from "src/push/push.service";
 import { ReverseShareService } from "src/reverseShare/reverseShare.service";
 import {
   NEVER_EXPIRES_CUTOFF_DATE,
+  isNeverExpiresDate,
   parseRelativeDateToAbsolute,
 } from "src/utils/date.util";
 import { SHARE_DIRECTORY } from "../constants";
@@ -350,17 +351,22 @@ export class ShareService {
     // If share is created by a reverse share token override the expiration date
     const reverseShare =
       await this.reverseShareService.getByToken(reverseShareToken);
-    if (reverseShare && moment(reverseShare.shareExpiration).unix() !== 0) {
-      // RS with a finite expiration: use it directly
-      expirationDate = reverseShare.shareExpiration;
-      this.logger.debug(
-        `Using reverse share expiration: share=redacted reverseShareToken=provided expiration=${expirationDate.toISOString()}`,
+    const request = await this.requestLifetime(
+      !reverseShare && user ? share.teamFileRequestId : undefined,
+    );
+    if (reverseShare) {
+      expirationDate = await this.reverseShareService.shareExpirationFor(
+        reverseShare,
+        parseRelativeDateToAbsolute(share.expiration),
+      );
+    } else if (request) {
+      expirationDate = await this.reverseShareService.lifetimeExpiration(
+        request.creatorId,
+        request.maxShareDuration,
       );
     } else {
       const parsedExpiration = parseRelativeDateToAbsolute(share.expiration);
-      const expiresNever = moment(0).toDate() == parsedExpiration;
-      const isPermanentRS =
-        reverseShare && moment(reverseShare.shareExpiration).unix() === 0;
+      const expiresNever = isNeverExpiresDate(parsedExpiration);
 
       // Enforce stricter limits for anonymous (unauthenticated) shares
       if (!user) {
@@ -380,9 +386,7 @@ export class ShareService {
         }
       }
 
-      // Global share.maxExpiration only applies to anonymous shares or as a
-      // reverse-share clamp. Authenticated shares are unlimited by default.
-      if (!user) {
+      if (!user || !user.isAdmin) {
         const maxExpiration = this.config.get("share.maxExpiration");
         if (maxExpiration.value !== 0) {
           const maxExpiryDate = moment()
@@ -397,12 +401,8 @@ export class ShareService {
             );
           }
         }
-        expirationDate = parsedExpiration;
-      } else if (isPermanentRS) {
-        expirationDate = parsedExpiration;
-      } else {
-        expirationDate = parsedExpiration;
       }
+      expirationDate = parsedExpiration;
     }
 
     // [UX/Security] Defense-in-depth: when the share is created via a
@@ -658,6 +658,44 @@ export class ShareService {
     this.logger.debug("Created share archive");
   }
 
+  /** Lifetime the requester gave the files of a file request, if any. */
+  private async requestLifetime(requestId?: string | null) {
+    if (!requestId) return null;
+    const request = await this.prisma.teamFileRequest.findUnique({
+      where: { id: requestId },
+      select: { creatorId: true, maxShareDuration: true },
+    });
+    return request?.maxShareDuration
+      ? {
+          creatorId: request.creatorId,
+          maxShareDuration: request.maxShareDuration,
+        }
+      : null;
+  }
+
+  /** A file set by its owner's lifetime counts it from the end of its upload. */
+  private async ownerSetExpiration(share: {
+    reverseShare?: {
+      creatorId: string;
+      shareExpiration: Date;
+      maxShareDuration: string | null;
+    } | null;
+    teamFileRequestId?: string | null;
+  }) {
+    if (share.reverseShare?.maxShareDuration) {
+      return await this.reverseShareService.shareExpirationFor(
+        share.reverseShare,
+        new Date(0),
+      );
+    }
+    const request = await this.requestLifetime(share.teamFileRequestId);
+    if (!request) return null;
+    return await this.reverseShareService.lifetimeExpiration(
+      request.creatorId,
+      request.maxShareDuration,
+    );
+  }
+
   async complete(id: string, reverseShareToken?: string, e2eKey?: string) {
     this.logger.debug(
       `Completing share: share=redacted reverseShareToken=${reverseShareToken ? "provided" : "none"} e2eKeyProvided=${!!e2eKey}`,
@@ -741,6 +779,9 @@ export class ShareService {
     let requestNotification:
       | { id: string; userId: string; title: string; teamId: string }
       | undefined;
+    const lifetimeEnd = share.hasBeenCompleted
+      ? null
+      : await this.ownerSetExpiration(share);
     const updatedShare = await this.prisma.$transaction(async (tx) => {
       const fileRequest = share.teamFileRequestId
         ? await assertFileRequestUpload(
@@ -752,7 +793,11 @@ export class ShareService {
         : undefined;
       const claimed = await tx.share.updateMany({
         where: { id, uploadLocked: false },
-        data: { uploadLocked: true, hasBeenCompleted: true },
+        data: {
+          uploadLocked: true,
+          hasBeenCompleted: true,
+          ...(lifetimeEnd && { expiration: lifetimeEnd }),
+        },
       });
       if (claimed.count !== 1) return null;
 

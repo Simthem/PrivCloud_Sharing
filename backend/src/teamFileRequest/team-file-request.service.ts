@@ -13,6 +13,8 @@ import {
 import { Cron } from "@nestjs/schedule";
 import { EmailOutboxService } from "src/email/email-outbox.service";
 import { ConfigService } from "src/config/config.service";
+import { assertWithinCap, ownerCapOf } from "src/reverseShare/owner-limit.util";
+import { parseRelativeDateToAbsolute } from "src/utils/date.util";
 import {
   validateFileRequestEnvelope,
   wantsFileRequestNotification,
@@ -107,6 +109,12 @@ export class TeamFileRequestService {
     ) {
       throw new BadRequestException(
         "The deadline must be within the next 365 days",
+      );
+    }
+    if (dto.maxShareDuration) {
+      assertWithinCap(
+        await ownerCapOf(this.prisma, this.config, userId),
+        parseRelativeDateToAbsolute(dto.maxShareDuration),
       );
     }
     if (dto.sendEmail && !this.config.get("smtp.enabled"))
@@ -213,6 +221,7 @@ export class TeamFileRequestService {
           sendEmail: !!dto.sendEmail,
           submissionNotification: dto.submissionNotification || null,
           expiresAt,
+          maxShareDuration: dto.maxShareDuration ?? null,
           recipients: { create: recipients.map((id) => ({ userId: id })) },
         },
       });

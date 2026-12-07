@@ -120,3 +120,31 @@ test("qs comma arrays safely serialize untrusted toString properties", () => {
     "a=one,two",
   );
 });
+
+test("HTML tooling reaches domutils 4.1.2 outside the disabled blog feed", () => {
+  const manifest = JSON.parse(
+    readFileSync(path.join(docsRoot, "package.json")),
+  );
+  assert.equal(manifest.overrides.domutils, "4.1.2");
+  assert.equal(manifest.overrides["css-select"], "7.0.0");
+  const listed = spawnSync("npm", ["ls", "domutils", "--all", "--json"], {
+    cwd: docsRoot,
+    encoding: "utf8",
+  });
+  const found = [];
+  const walk = (dependencies = {}, trail = []) => {
+    for (const [name, node] of Object.entries(dependencies)) {
+      if (name === "domutils") found.push([trail.join(" > "), node.version]);
+      walk(node.dependencies, [...trail, name]);
+    }
+  };
+  walk(JSON.parse(listed.stdout).dependencies);
+  assert.ok(found.some(([, version]) => version === "4.1.2"));
+  for (const [trail, version] of found)
+    if (!trail.includes("cheerio")) assert.equal(version, "4.1.2", trail);
+  const config = readFileSync(
+    path.join(docsRoot, "docusaurus.config.ts"),
+    "utf8",
+  );
+  assert.match(config, /blog: false/);
+});

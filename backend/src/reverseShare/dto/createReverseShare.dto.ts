@@ -23,6 +23,10 @@ export class CreateReverseShareDTO {
   @IsString()
   shareExpiration: string;
 
+  @IsOptional()
+  @Matches(/^(never|[1-9][0-9]{0,4}-(minutes|hours|days|weeks|months|years))$/)
+  maxShareDuration?: string;
+
   @Min(1)
   @Max(1000)
   maxUseCount: number;
