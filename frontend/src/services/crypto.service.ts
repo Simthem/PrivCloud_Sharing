@@ -1,9 +1,8 @@
 /**
- * E2EE Identity Layer - X25519 + Ed25519 per-user key pairs
+ * E2EE Identity Layer - X25519 per-user key pairs
  *
  * Architecture:
  * - X25519: key exchange (ECDH) for creating grants (encrypting DEKs for recipients)
- * - Ed25519: digital signatures (identity verification, future use)
  *
  * All private keys are encrypted with the user's master AES-256-GCM key
  * BEFORE leaving the browser. The server NEVER sees private keys in plaintext.
@@ -117,33 +116,6 @@ export async function generateX25519KeyPair(): Promise<{
 
   // X25519 private key is 32 bytes inside the PKCS8 wrapper
   // PKCS8 format: 30 2e 02 01 00 30 05 06 03 2b 65 6e 04 22 04 20 [32 bytes]
-  const pkcs8 = new Uint8Array(privateKeyRaw);
-  const privateKey = pkcs8.slice(pkcs8.length - 32);
-
-  return {
-    publicKey: new Uint8Array(publicKeyRaw),
-    privateKey,
-  };
-}
-
-/**
- * Generate an Ed25519 key pair for signing.
- */
-export async function generateEd25519KeyPair(): Promise<{
-  publicKey: Uint8Array;
-  privateKey: Uint8Array;
-}> {
-  const keyPair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
-    "sign",
-    "verify",
-  ])) as CryptoKeyPair;
-
-  const publicKeyRaw = await crypto.subtle.exportKey("raw", keyPair.publicKey);
-  const privateKeyRaw = await crypto.subtle.exportKey(
-    "pkcs8",
-    keyPair.privateKey,
-  );
-
   const pkcs8 = new Uint8Array(privateKeyRaw);
   const privateKey = pkcs8.slice(pkcs8.length - 32);
 
@@ -625,28 +597,25 @@ function base64UrlToArrayBuffer(base64url: string): ArrayBuffer {
  * High-level: Initialize identity keys for a user.
  * Called once during E2E encryption setup.
  *
- * 1. Generate X25519 + Ed25519 key pairs
- * 2. Encrypt private keys with master key
- * 3. Register public keys on server
+ * 1. Generate the X25519 key pair
+ * 2. Encrypt the private key with the master key
+ * 3. Register the public key on the server
  */
 export async function initializeIdentityKeys(masterKey: CryptoKey): Promise<{
   x25519: IdentityKey;
-  ed25519: IdentityKey;
 }> {
   // Check browser support before attempting
   if (!(await isX25519Supported())) {
     throw new Error(
-      "Browser does not support X25519/Ed25519 - identity keys cannot be generated",
+      "Browser does not support X25519 - identity keys cannot be generated",
     );
   }
 
-  // Generate key pairs
+  // Generate the key pair
   const x25519Pair = await generateX25519KeyPair();
-  const ed25519Pair = await generateEd25519KeyPair();
 
-  // Encrypt private keys with master key
+  // Encrypt the private key with the master key
   const encX25519 = await encryptPrivateKey(x25519Pair.privateKey, masterKey);
-  const encEd25519 = await encryptPrivateKey(ed25519Pair.privateKey, masterKey);
 
   // Register on server
   const x25519Key = await registerIdentityKey({
@@ -658,16 +627,7 @@ export async function initializeIdentityKeys(masterKey: CryptoKey): Promise<{
     algorithm: "x25519",
   });
 
-  const ed25519Key = await registerIdentityKey({
-    keyType: "Ed25519",
-    publicKey: arrayBufferToBase64Url(
-      ed25519Pair.publicKey.buffer as ArrayBuffer,
-    ),
-    encryptedPrivateKey: encEd25519,
-    algorithm: "ed25519",
-  });
-
-  return { x25519: x25519Key, ed25519: ed25519Key };
+  return { x25519: x25519Key };
 }
 
 /**
@@ -726,7 +686,7 @@ export async function grantFileAccessToTeam(
   teamMembers: Array<{ userId: string }>,
   target: { fileId?: string; teamFileId?: string; shareId?: string },
   notificationMetadata?: Record<string, unknown>,
-  usePqNotificationEncryption = false,
+  usePqNotificationEncryption = true,
 ): Promise<BulkGrantResult> {
   // Batch fetch public keys
   const userIds = teamMembers.map((m) => m.userId);
@@ -754,8 +714,8 @@ export async function grantFileAccessToTeam(
       pqKey: entry.pqKey,
     });
 
-    // ML-KEM is a Team-level opt-in. Members without a PQ key always retain
-    // the established X25519 notification path.
+    // ML-KEM follows the Team setting. Members without a PQ key keep the
+    // X25519 notification path.
     let encryptedNotification: string | undefined;
     if (notificationMetadata) {
       try {
@@ -1083,11 +1043,10 @@ export async function replaceUnreadableIdentityKeys(
   ]);
 
   for (const key of identityKeys) {
+    // Older accounts also hold an Ed25519 key that signs nothing.
+    if (key.keyType !== "X25519") continue;
     if (await canOpen(key.encryptedPrivateKey)) continue;
-    const pair =
-      key.keyType === "X25519"
-        ? await generateX25519KeyPair()
-        : await generateEd25519KeyPair();
+    const pair = await generateX25519KeyPair();
     await rotateIdentityKey({
       keyType: key.keyType,
       publicKey: encodePublicKey(pair.publicKey),
@@ -1104,6 +1063,80 @@ export async function replaceUnreadableIdentityKeys(
       encryptedPrivateKey: await encryptPrivateKey(pair.privateKey, masterKey),
     });
   }
+}
+
+type ClassicalGrant = {
+  id: string;
+  encryptedFileKey: string;
+  ephemeralPublicKey: string;
+  nonce: string;
+};
+
+const sameBytes = (a: Uint8Array, b: Uint8Array) =>
+  a.length === b.length && a.every((byte, index) => byte === b[index]);
+
+/**
+ * Grants received before the account had an ML-KEM key are wrapped again in
+ * hybrid mode. A new wrap replaces the old one only once it opens with the
+ * account's own private keys to the same key.
+ */
+export async function upgradeClassicalGrants(
+  masterKey: CryptoKey,
+): Promise<number> {
+  const [identityKeys, pqKey] = await Promise.all([
+    getMyIdentityKeys(),
+    getMyPQKey(),
+  ]);
+  const identity = identityKeys
+    .filter((key) => key.keyType === "X25519")
+    .sort((a, b) => (b.version ?? 0) - (a.version ?? 0))[0];
+  if (!identity || pqKey?.variant !== "ML-KEM-768") return 0;
+  const [x25519SK, mlkemSK] = await Promise.all([
+    decryptPrivateKey(identity.encryptedPrivateKey, masterKey),
+    decryptPrivateKey(pqKey.encryptedPrivateKey, masterKey),
+  ]);
+
+  let upgraded = 0;
+  let cursor: string | null = null;
+  // A few pages per load, the rest follows on the next ones.
+  for (let page = 0; page < 5; page++) {
+    const query: string = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+    const listed: { grants: ClassicalGrant[]; next: string | null } = (
+      await api.get(`crypto/grants/me/classical${query}`)
+    ).data;
+
+    const grants = [];
+    for (const grant of listed.grants) {
+      const dek = await unwrapDEKFromGrant(grant, x25519SK).catch(() => null);
+      if (!dek) continue;
+      const wrapped = await hybridWrapDEK(
+        dek,
+        identity.publicKey,
+        pqKey.publicKey,
+      );
+      const reopened = await hybridUnwrapDEK(wrapped, x25519SK, mlkemSK).catch(
+        () => null,
+      );
+      if (!reopened || !sameBytes(reopened, dek)) continue;
+      grants.push({
+        id: grant.id,
+        previousEncryptedFileKey: grant.encryptedFileKey,
+        previousEphemeralPublicKey: grant.ephemeralPublicKey,
+        previousNonce: grant.nonce,
+        encryptedFileKey: wrapped.encryptedFileKey,
+        ephemeralPublicKey: wrapped.ephemeralPublicKey,
+        nonce: wrapped.nonce,
+        kemCiphertext: wrapped.kemCiphertext,
+      });
+    }
+    if (grants.length > 0) {
+      upgraded += (await api.post("crypto/grants/upgrade", { grants })).data
+        .upgraded;
+    }
+    cursor = listed.next;
+    if (!cursor) break;
+  }
+  return upgraded;
 }
 
 /** Wraps the account's own private keys with its new E2E key. */

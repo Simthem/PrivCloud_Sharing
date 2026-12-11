@@ -129,8 +129,8 @@ const E2EShareModal = ({
         if (file.teamFileId) target.teamFileId = file.teamFileId;
         else target.fileId = file.fileId;
 
-        // E2E-encrypted notification metadata. ML-KEM is used only when the
-        // Team administrator explicitly enabled the hybrid notification mode.
+        // E2E-encrypted notification metadata. ML-KEM is used unless a Team
+        // administrator turned the hybrid notification mode off.
         const notifMeta = {
           senderName: user?.username || user?.email || "Un membre",
           fileName: file.name,

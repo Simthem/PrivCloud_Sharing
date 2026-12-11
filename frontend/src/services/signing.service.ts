@@ -412,8 +412,8 @@ const prepareTeamSigningNotifications = async (
         actionUrl: string,
         action: string,
       ) => {
-        // ML-KEM is an explicit Team policy. Members without a registered PQ key
-        // retain the existing X25519 E2E path instead of losing notifications.
+        // ML-KEM follows the Team setting. Members without a registered PQ key
+        // keep the X25519 E2E path instead of losing notifications.
         if (!key?.x25519) return undefined;
         return encryptNotificationMetadata(
           { actionUrl, action, fileName: "Document de signature" },

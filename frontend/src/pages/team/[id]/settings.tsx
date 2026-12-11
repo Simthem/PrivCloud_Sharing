@@ -106,7 +106,7 @@ const TeamSettings = () => {
       setReportFrequency(team.reportFrequency || "WEEKLY");
       setKeyRotationIntervalDays(String(team.keyRotationIntervalDays || 90));
       setPqNotificationEncryptionEnabled(
-        team.pqNotificationEncryptionEnabled ?? false,
+        team.pqNotificationEncryptionEnabled ?? true,
       );
     }
   }, [team]);
@@ -157,7 +157,7 @@ const TeamSettings = () => {
     },
     onError: (err: ThrownError) => {
       setPqNotificationEncryptionEnabled(
-        team?.pqNotificationEncryptionEnabled ?? false,
+        team?.pqNotificationEncryptionEnabled ?? true,
       );
       toast.error(
         err?.response?.data?.message || t("team.settings.toast.error"),

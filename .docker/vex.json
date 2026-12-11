@@ -3,8 +3,8 @@
   "@id": "https://github.com/Simthem/PrivCloud_Sharing/vex/2026-07-21",
   "author": "simthem <privcloud-sharing maintainer>",
   "role": "maintainer",
-  "timestamp": "2026-12-03T00:00:00+01:00",
-  "version": 11,
+  "timestamp": "2026-12-11T00:00:00+01:00",
+  "version": 12,
   "tooling": "manual review",
   "statements": [
     {
@@ -46,32 +46,15 @@
     },
     {
       "vulnerability": {
-        "name": "CVE-2026-84243",
-        "description": "glibc gettext accepts LANGUAGE entries with a path and loads a message catalog from anywhere"
-      },
-      "products": [
-        {
-          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u5?os_name=debian&os_version=13"
-        },
-        {
-          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u5"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
-      "impact_statement": "Exploitation needs an attacker who sets the LANGUAGE environment variable of a process and places a crafted message catalog. Every process in this image gets its environment from the container configuration chosen by the operator: runtime-init execs the entrypoint with that environment unchanged, the entrypoint only adds DATABASE_URL, and no request, upload, setting or file read at runtime writes an environment variable. The image ships no message catalog, no shell and no setuid program."
-    },
-    {
-      "vulnerability": {
         "name": "CVE-2010-4756",
         "description": "glibc glob() resource exhaustion through crafted patterns"
       },
       "products": [
         {
-          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u5?os_name=debian&os_version=13"
+          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u6?os_name=debian&os_version=13"
         },
         {
-          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u5"
+          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u6"
         }
       ],
       "status": "not_affected",
@@ -85,10 +68,10 @@
       },
       "products": [
         {
-          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u5?os_name=debian&os_version=13"
+          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u6?os_name=debian&os_version=13"
         },
         {
-          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u5"
+          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u6"
         }
       ],
       "status": "not_affected",
@@ -102,10 +85,10 @@
       },
       "products": [
         {
-          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u5?os_name=debian&os_version=13"
+          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u6?os_name=debian&os_version=13"
         },
         {
-          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u5"
+          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u6"
         }
       ],
       "status": "not_affected",
@@ -119,10 +102,10 @@
       },
       "products": [
         {
-          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u5?os_name=debian&os_version=13"
+          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u6?os_name=debian&os_version=13"
         },
         {
-          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u5"
+          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u6"
         }
       ],
       "status": "not_affected",
@@ -136,10 +119,10 @@
       },
       "products": [
         {
-          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u5?os_name=debian&os_version=13"
+          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u6?os_name=debian&os_version=13"
         },
         {
-          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u5"
+          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u6"
         }
       ],
       "status": "not_affected",
@@ -153,10 +136,10 @@
       },
       "products": [
         {
-          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u5?os_name=debian&os_version=13"
+          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u6?os_name=debian&os_version=13"
         },
         {
-          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u5"
+          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u6"
         }
       ],
       "status": "not_affected",
@@ -170,10 +153,10 @@
       },
       "products": [
         {
-          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u5?os_name=debian&os_version=13"
+          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u6?os_name=debian&os_version=13"
         },
         {
-          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u5"
+          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u6"
         }
       ],
       "status": "not_affected",
@@ -182,49 +165,15 @@
     },
     {
       "vulnerability": {
-        "name": "CVE-2026-115819",
-        "description": "glibc wide scanf functions write out of bounds"
+        "name": "CVE-2026-145112",
+        "description": "glibc regcomp and regexec free a block twice after a memory allocation failure"
       },
       "products": [
         {
-          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u5?os_name=debian&os_version=13"
+          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u6?os_name=debian&os_version=13"
         },
         {
-          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u5"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "No ELF file in the image imports wscanf, fwscanf, swscanf, their va_list variants or their __isoc99 and __isoc23 aliases, the entry points of the affected wide scanf code. Input is parsed in JavaScript or in the libraries' own code."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-126765",
-        "description": "glibc glob functions free a buffer twice"
-      },
-      "products": [
-        {
-          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u5?os_name=debian&os_version=13"
-        },
-        {
-          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u5"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "No ELF file in the image imports glob, glob64, globfree or globfree64, the entry points of the affected glob implementation. Node, its native addons and the Prisma engines match file patterns in JavaScript or in their own code."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-100290",
-        "description": "glibc regex compilation fails on a memory allocation error"
-      },
-      "products": [
-        {
-          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u5?os_name=debian&os_version=13"
-        },
-        {
-          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u5"
+          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u6"
         }
       ],
       "status": "not_affected",
@@ -233,54 +182,37 @@
     },
     {
       "vulnerability": {
-        "name": "CVE-2026-121757",
-        "description": "glibc CP949 conversion reads out of bounds"
+        "name": "CVE-2026-146837",
+        "description": "glibc catopen loads a message catalog from a path taken from LANG"
       },
       "products": [
         {
-          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u5?os_name=debian&os_version=13"
+          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u6?os_name=debian&os_version=13"
         },
         {
-          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u5"
+          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u6"
         }
       ],
       "status": "not_affected",
-      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
-      "impact_statement": "glibc only loads the affected gconv module when iconv_open names CP949 (UHC). Only libstdc++ and the libvips bundled with sharp import iconv_open. libstdc++ converts from the process locale, which the operator sets. libvips names fixed character sets (UTF-8, ISO-8859-1, UCS-4, ASCII), the process locale and the name tables of installed fonts, and the image installs no font. Its XML parser refuses an SVG that declares CP949, ISO-2022-CN-EXT, IBM1390 or IBM1399 without loading any gconv module, and Node decodes text with ICU."
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "No ELF file in the image imports catopen or catgets. LANG also comes from the container configuration chosen by the operator, no request, upload, setting or file read at runtime writes an environment variable, and the image ships no message catalog."
     },
     {
       "vulnerability": {
-        "name": "CVE-2026-121758",
-        "description": "glibc ISO-2022-CN-EXT to UTF-8 conversion of crafted input"
+        "name": "CVE-2026-146838",
+        "description": "glibc sets MB_CUR_MAX to 1 for the CP1255 character set"
       },
       "products": [
         {
-          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u5?os_name=debian&os_version=13"
+          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u6?os_name=debian&os_version=13"
         },
         {
-          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u5"
+          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u6"
         }
       ],
       "status": "not_affected",
-      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
-      "impact_statement": "glibc only loads the affected gconv module when iconv_open names ISO-2022-CN-EXT. Only libstdc++ and the libvips bundled with sharp import iconv_open. libstdc++ converts from the process locale, which the operator sets. libvips names fixed character sets (UTF-8, ISO-8859-1, UCS-4, ASCII), the process locale and the name tables of installed fonts, and the image installs no font. Its XML parser refuses an SVG that declares CP949, ISO-2022-CN-EXT, IBM1390 or IBM1399 without loading any gconv module, and Node decodes text with ICU."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-124024",
-        "description": "glibc UCS-4 to IBM1390 or IBM1399 conversion of crafted input"
-      },
-      "products": [
-        {
-          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u5?os_name=debian&os_version=13"
-        },
-        {
-          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u5"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
-      "impact_statement": "glibc only loads the affected gconv module when iconv_open names IBM1390 or IBM1399. Only libstdc++ and the libvips bundled with sharp import iconv_open. libstdc++ converts from the process locale, which the operator sets. libvips names fixed character sets (UTF-8, ISO-8859-1, UCS-4, ASCII), the process locale and the name tables of installed fonts, and the image installs no font. Its XML parser refuses an SVG that declares CP949, ISO-2022-CN-EXT, IBM1390 or IBM1399 without loading any gconv module, and Node decodes text with ICU."
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "MB_CUR_MAX is wrong only while the process locale uses CP1255, which only the yi_US locale does. The image contains no locale data, so setlocale and newlocale can only select the built-in C locale, and wcrtomb, wcsrtombs and wcsnrtombs never run with a CP1255 locale."
     },
     {
       "vulnerability": {
@@ -309,6 +241,20 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
       "impact_statement": "Caddy links only the chi router through smallstep/certificates. The chi middleware package, including RedirectSlashes, is absent from the binary and the Docker build fails if that function is ever linked."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-97050",
+        "description": "Go encoding/json/v2 builds unused error values for crafted input"
+      },
+      "products": [
+        {
+          "@id": "pkg:golang/stdlib@v1.26.12"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "In Go 1.26 the flaw affects only encoding/json/v2, which is compiled only under GOEXPERIMENT=jsonv2. Caddy and runtime-init are built without it, encoding/json keeps its original decoder, and the Docker build fails if encoding/json/v2 is ever linked."
     },
     {
       "vulnerability": {

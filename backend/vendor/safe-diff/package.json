@@ -1,0 +1,8 @@
+{
+  "name": "@privcloud/safe-diff",
+  "version": "8.0.4",
+  "private": true,
+  "description": "jsdiff 8.0.4 whose applyPatches no longer recurses on synchronous callbacks",
+  "main": "libcjs/index.js",
+  "license": "BSD-3-Clause"
+}

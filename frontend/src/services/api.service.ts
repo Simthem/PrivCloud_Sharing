@@ -1,5 +1,6 @@
 import {
   completeSafeLineChallenge,
+  noteSafeLineSessionValid,
   validateSafeLineSession,
 } from "../utils/safelineChallenge.util";
 import axios, { type AxiosInstance, type AxiosResponse } from "axios";
@@ -42,8 +43,10 @@ async function verifyApiResponse(
   const contentType = String(
     response.headers["content-type"] || "",
   ).toLowerCase();
-  if (!contentType.includes("text/html") || typeof response.data !== "string")
+  if (!contentType.includes("text/html") || typeof response.data !== "string") {
+    noteSafeLineSessionValid();
     return response;
+  }
   const original = response.config as typeof response.config & {
     _safelineRetried?: boolean;
   };

@@ -9,6 +9,10 @@ import {
   completeSafeLineChallenge,
   prepareSafeLineRetry,
   handleSafeLineChallengeWindow,
+  noteSafeLineSessionValid,
+  isSafeLineSessionExpired,
+  recheckSafeLineSession,
+  claimSafeLineReload,
 } from "../src/utils/safelineChallenge.util.ts";
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -120,6 +124,7 @@ function browserFixture() {
   };
   globalThis.sessionStorage = {
     getItem: (k) => storage.get(k),
+    setItem: (k, v) => storage.set(k, v),
     removeItem: (k) => storage.delete(k),
   };
   globalThis.BroadcastChannel = class {
@@ -432,5 +437,87 @@ test("challenge notifications explain blocked pop-ups", () => {
       messages,
       /"safeline.notify.message-popup-blocked":\s*"[^"]*\{link\}[^"]*\{host\}/,
     );
+  }
+});
+
+function withClock(offset, run) {
+  const now = Date.now;
+  const start = now();
+  Date.now = () => start + offset();
+  return Promise.resolve(run()).finally(() => {
+    Date.now = now;
+  });
+}
+
+test("the firewall session state follows probes, challenges and API answers", async () => {
+  const f = browserFixture();
+  try {
+    noteSafeLineSessionValid();
+    assert.equal(isSafeLineSessionExpired(), false);
+    assert.equal(await probeSafeLineSession(), "challenge");
+    assert.equal(isSafeLineSessionExpired(), true);
+    f.setOffline(true);
+    assert.equal(await probeSafeLineSession(), "unavailable");
+    assert.equal(isSafeLineSessionExpired(), true);
+    f.setOffline(false);
+    f.setValid(true);
+    assert.equal(await probeSafeLineSession(), "valid");
+    assert.equal(isSafeLineSessionExpired(), false);
+    const challenge = completeSafeLineChallenge();
+    assert.equal(isSafeLineSessionExpired(), true);
+    await f.poll();
+    await challenge;
+    assert.equal(isSafeLineSessionExpired(), false);
+  } finally {
+    noteSafeLineSessionValid();
+    f.restore();
+  }
+});
+
+test("a recent confirmation skips the probe and an old one asks the firewall once", async () => {
+  const f = browserFixture();
+  let elapsed = 0;
+  try {
+    await withClock(
+      () => elapsed,
+      async () => {
+        noteSafeLineSessionValid();
+        assert.equal(await recheckSafeLineSession(), false);
+        assert.equal(f.counts().drained, 0);
+        elapsed = 4 * 60_000;
+        const first = recheckSafeLineSession();
+        assert.equal(recheckSafeLineSession(), first);
+        assert.equal(await first, true);
+        assert.equal(f.counts().drained, 1);
+        assert.equal(await recheckSafeLineSession(), true);
+        assert.equal(f.counts().drained, 1);
+      },
+    );
+  } finally {
+    noteSafeLineSessionValid();
+    f.restore();
+  }
+});
+
+test("document reloads for an expired session are spaced out", async () => {
+  const f = browserFixture();
+  let elapsed = 0;
+  try {
+    await withClock(
+      () => elapsed,
+      () => {
+        assert.equal(claimSafeLineReload(), true);
+        elapsed = 9 * 60_000;
+        assert.equal(claimSafeLineReload(), false);
+        elapsed = 11 * 60_000;
+        assert.equal(claimSafeLineReload(), true);
+      },
+    );
+    globalThis.sessionStorage.getItem = () => {
+      throw new Error("denied");
+    };
+    assert.equal(claimSafeLineReload(), false);
+  } finally {
+    f.restore();
   }
 });

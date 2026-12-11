@@ -9,11 +9,30 @@ let challengeInFlight: Promise<void> | null = null;
 let userChallengeInFlight: Promise<void> | null = null;
 let popupNeedsUserGesture = false;
 
+const SESSION_RECHECK_MS = 3 * 60_000;
+const RELOAD_MARK = "__sl_reload";
+const RELOAD_SPACING_MS = 10 * 60_000;
+let sessionCheckedAt = Date.now();
+let sessionExpired = false;
+let recheckInFlight: Promise<boolean> | null = null;
+
 /** A challenge HTML page or a network failure cannot confirm an API session. */
 export type SafeLineSessionStatus = "valid" | "challenge" | "unavailable";
 
 export async function probeSafeLineSession(
   checkPage = false,
+): Promise<SafeLineSessionStatus> {
+  const status = await requestSafeLineSession(checkPage);
+  if (status === "valid") noteSafeLineSessionValid();
+  if (status === "challenge") {
+    sessionCheckedAt = Date.now();
+    sessionExpired = true;
+  }
+  return status;
+}
+
+async function requestSafeLineSession(
+  checkPage: boolean,
 ): Promise<SafeLineSessionStatus> {
   const controller = new AbortController();
   const timeout = scheduleUploadTimeout(() => controller.abort(), 10_000);
@@ -67,6 +86,39 @@ export async function probeSafeLineSession(
     return "unavailable";
   } finally {
     timeout();
+  }
+}
+
+/** Any API answer that went through the firewall proves its session. */
+export function noteSafeLineSessionValid(): void {
+  sessionCheckedAt = Date.now();
+  sessionExpired = false;
+}
+
+export function isSafeLineSessionExpired(): boolean {
+  return sessionExpired;
+}
+
+/** Asks the firewall again only when nothing confirmed the session lately. */
+export function recheckSafeLineSession(): Promise<boolean> {
+  if (sessionExpired || Date.now() - sessionCheckedAt < SESSION_RECHECK_MS)
+    return Promise.resolve(sessionExpired);
+  recheckInFlight ??= probeSafeLineSession().then(() => {
+    recheckInFlight = null;
+    return sessionExpired;
+  });
+  return recheckInFlight;
+}
+
+/** One document reload per window, in case reloading cannot clear it. */
+export function claimSafeLineReload(): boolean {
+  try {
+    const last = Number(sessionStorage.getItem(RELOAD_MARK));
+    if (Date.now() - last < RELOAD_SPACING_MS) return false;
+    sessionStorage.setItem(RELOAD_MARK, String(Date.now()));
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -203,6 +255,7 @@ export function prepareSafeLineRetry(): Promise<void> {
 }
 
 export function completeSafeLineChallenge(): Promise<void> {
+  sessionExpired = true;
   // After a blocked popup, use a real retry click immediately. Awaiting the
   // iframe first would consume the browser's transient user activation.
   if (

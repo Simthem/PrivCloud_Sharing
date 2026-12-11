@@ -5,6 +5,7 @@ import {
   IsInt,
   IsOptional,
   IsArray,
+  IsUUID,
   IsJSON,
   Length,
   Matches,
@@ -122,6 +123,57 @@ export class BulkCreateGrantsDTO {
   @ValidateNested({ each: true })
   @Type(() => CreateAccessGrantDTO)
   grants: CreateAccessGrantDTO[];
+}
+
+const BASE64URL = /^[A-Za-z0-9_-]+$/;
+
+// The classical wrap it replaces is named so a grant changed meanwhile is left.
+export class UpgradeAccessGrantDTO {
+  @IsUUID()
+  id: string;
+
+  @IsString()
+  @MaxLength(1024)
+  @Matches(BASE64URL)
+  previousEncryptedFileKey: string;
+
+  @IsString()
+  @MaxLength(256)
+  @Matches(BASE64URL)
+  previousEphemeralPublicKey: string;
+
+  @IsString()
+  @MaxLength(64)
+  @Matches(BASE64URL)
+  previousNonce: string;
+
+  @IsString()
+  @MaxLength(1024)
+  @Matches(BASE64URL)
+  encryptedFileKey: string;
+
+  @IsString()
+  @MaxLength(256)
+  @Matches(BASE64URL)
+  ephemeralPublicKey: string;
+
+  @IsString()
+  @MaxLength(64)
+  @Matches(BASE64URL)
+  nonce: string;
+
+  @IsString()
+  @Length(1451, 1451)
+  @Matches(BASE64URL)
+  kemCiphertext: string;
+}
+
+export class UpgradeAccessGrantsDTO {
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => UpgradeAccessGrantDTO)
+  grants: UpgradeAccessGrantDTO[];
 }
 
 export class RevokeGrantDTO {

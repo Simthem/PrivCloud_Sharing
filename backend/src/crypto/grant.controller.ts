@@ -5,6 +5,7 @@ import {
   Get,
   Logger,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   UseGuards,
@@ -14,7 +15,11 @@ import { JwtGuard } from "src/auth/guard/jwt.guard";
 import { GetUser } from "src/auth/decorator/getUser.decorator";
 import { User } from "@prisma/client";
 import { AccessGrantService } from "./grant.service";
-import { CreateAccessGrantDTO, BulkCreateGrantsDTO } from "./dto/crypto.dto";
+import {
+  CreateAccessGrantDTO,
+  BulkCreateGrantsDTO,
+  UpgradeAccessGrantsDTO,
+} from "./dto/crypto.dto";
 import { TeamNotificationService } from "src/teamNotification/teamNotification.service";
 import { EmailService } from "src/email/email.service";
 import { PrismaService } from "src/prisma/prisma.service";
@@ -216,6 +221,27 @@ export class AccessGrantController {
       teamFileId,
       shareId,
     });
+  }
+
+  /** My classical grants, to wrap again once I hold an ML-KEM key. */
+  @Get("me/classical")
+  @UseGuards(JwtGuard)
+  @Throttle({ default: { ttl: minutes(1), limit: 20 } })
+  async getMyClassicalGrants(
+    @GetUser() user: User,
+    @Query("cursor", new ParseUUIDPipe({ optional: true })) cursor?: string,
+  ) {
+    return this.grantService.getMyClassicalGrants(user.id, cursor);
+  }
+
+  @Post("upgrade")
+  @UseGuards(JwtGuard)
+  @Throttle({ default: { ttl: minutes(1), limit: 20 } })
+  async upgradeMyGrants(
+    @GetUser() user: User,
+    @Body() dto: UpgradeAccessGrantsDTO,
+  ) {
+    return this.grantService.upgradeMyGrants(user.id, dto);
   }
 
   /**

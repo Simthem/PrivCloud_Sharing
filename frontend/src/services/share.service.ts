@@ -59,6 +59,7 @@ import {
   ShareMetaData,
 } from "../types/share.type";
 import api from "./api.service";
+import { trackDownload } from "./upload-state.service";
 import type { ThrownError } from "../types/thrownError.type";
 
 const list = async (): Promise<AdminShare[]> => {
@@ -275,7 +276,6 @@ const fetchSameOriginStreaming = async (
     ...(signal && { signal }),
   };
 
-  let _lastResponse: Response | null = null;
   let tokenRefreshAttempted = false;
   let transientAttempts = 0;
 
@@ -320,22 +320,16 @@ const fetchSameOriginStreaming = async (
     // SafeLine uses 468 for its explicit challenge and can emit an HTML 403
     // when a session cookie expires. A JSON 403 remains an application access
     // decision and is never treated as a WAF challenge.
-    _lastResponse = response;
     await response.body?.cancel().catch(() => undefined);
 
-    // Try auto-solve via hidden iframe
     try {
       await completeSafeLineChallenge();
-      // Solved -- retry immediately
       continue;
     } catch {
-      // Iframe failed -- notify user
+      /* The user is alerted below. */
     }
 
-    // Cross-tab alert: OS notification + audio beep + title flash
     notifySafeLineChallenge();
-
-    // Backoff before next attempt (5s, 10s, 20s, 40s, 80s)
     const delay = DOWNLOAD_468_BACKOFF_BASE * Math.pow(2, attempt);
     await new Promise((r) => setTimeout(r, delay));
   }
@@ -1800,6 +1794,11 @@ const downloadSelectedAsZipE2E = async (
   }
 };
 
+const tracked =
+  <A extends unknown[], R>(run: (..._args: A) => Promise<R>) =>
+  (...args: A) =>
+    trackDownload(() => run(...args));
+
 export default {
   getPendingUploads,
   list,
@@ -1818,13 +1817,13 @@ export default {
   getMyShares,
   isShareIdAvailable,
   downloadFile,
-  downloadFileE2E,
-  downloadFileWithProgress,
-  downloadAllAsZip,
-  downloadAllAsZipE2E,
-  downloadFilesAsZip,
-  downloadSelectedAsZip,
-  downloadSelectedAsZipE2E,
+  downloadFileE2E: tracked(downloadFileE2E),
+  downloadFileWithProgress: tracked(downloadFileWithProgress),
+  downloadAllAsZip: tracked(downloadAllAsZip),
+  downloadAllAsZipE2E: tracked(downloadAllAsZipE2E),
+  downloadFilesAsZip: tracked(downloadFilesAsZip),
+  downloadSelectedAsZip: tracked(downloadSelectedAsZip),
+  downloadSelectedAsZipE2E: tracked(downloadSelectedAsZipE2E),
   fetchDecryptedFile,
   fetchDecryptedFilePrefix,
   removeFile,

@@ -44,6 +44,7 @@ const ReactQueryDevtools = dynamic(
 import Header from "../components/header/Header";
 import { HEADER_HEIGHT } from "../components/header/Header.styles";
 import { ConfigContext } from "../hooks/config.hook";
+import useSafeLineReload from "../hooks/safelineReload.hook";
 import { applyContentPolicy } from "../utils/contentPolicy.util";
 import { UserContext } from "../hooks/user.hook";
 import {
@@ -196,6 +197,7 @@ function App({
   // Challenge windows close themselves after verifying the API session,
   // including when the WAF isolates them from the parent window.
   useEffect(() => handleSafeLineChallengeWindow(), []);
+  useSafeLineReload();
 
   // Cold-start recovery: SSR could not resolve the user (e.g. the
   // access_token cookie expired between SSR and hydration, or a
@@ -313,10 +315,7 @@ function App({
                   const hasX25519 = identityKeys.some(
                     (key) => key.keyType === "X25519",
                   );
-                  const hasEd25519 = identityKeys.some(
-                    (key) => key.keyType === "Ed25519",
-                  );
-                  if (!hasX25519 || !hasEd25519) {
+                  if (!hasX25519) {
                     await cryptoService
                       .initializeIdentityKeys(masterKey)
                       .catch((error) => {
@@ -340,6 +339,7 @@ function App({
                       if (error?.response?.status !== 409) throw error;
                     });
                 }
+                await cryptoService.upgradeClassicalGrants(masterKey);
               })
               .catch(() => {
                 // Key provisioning is retried on the next authenticated load.

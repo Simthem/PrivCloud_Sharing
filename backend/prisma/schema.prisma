@@ -976,7 +976,7 @@ model Team {
   lastKeyRotationReminderAt DateTime?
 
   // Explicit opt-in for hybrid X25519 + ML-KEM-768 notification envelopes.
-  pqNotificationEncryptionEnabled Boolean @default(false)
+  pqNotificationEncryptionEnabled Boolean @default(true)
 }
 
 model TeamMember {

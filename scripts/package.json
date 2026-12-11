@@ -1,9 +1,10 @@
 {
   "name": "scripts",
   "license": "AGPL-3.0-only",
-  "version": "1.26.13",
+  "version": "1.26.14",
   "scripts": {
-    "generate-example-config": "ts-node generate-example-config.ts"
+    "generate-example-config": "ts-node generate-example-config.ts",
+    "postinstall": "node ./patch-picomatch.cjs"
   },
   "description": "",
   "dependencies": {
@@ -11,10 +12,11 @@
   },
   "devDependencies": {
     "@types/node": "^22.13.5",
+    "diff": "file:../backend/vendor/safe-diff",
     "ts-node": "^10.9.2"
   },
   "overrides": {
-    "diff": "^5.2.0",
+    "diff": "$diff",
     "picomatch": "4.0.7",
     "undici": "7.30.4"
   }

@@ -58,60 +58,18 @@ ignore:
           The vulnerable RedirectSlashes middleware is not present in the Caddy
           binary. The Docker build verifies it and fails otherwise.
         expires: "2027-05-09T00:00:00.000Z"
-  # LOW x11: the current Distroless Debian 13 base still ships Trixie's latest
-  # glibc 2.41-12+deb13u3. Snyk exposes no fixed Debian 13 version; Debian marks
-  # these as minor/no-DSA. The final image has a fixed Node/Caddy entrypoint and
-  # does not expose the affected ungetwc, scanf %mc, legacy resolver printing,
-  # wordexp, tdelete or attacker-controlled fopen ccs paths. Reassess promptly
-  # when Debian publishes a Trixie update.
-  SNYK-DEBIAN13-GLIBC-16115568:
+  # HIGH: picomatch single-branch repeated-extglob ReDoS (CVE-2026-112366).
+  # No fixed npm release exists yet: 4.0.7 is both latest and affected. Every
+  # install runs the fail-closed local source patch and its PoC regression, and the
+  # final image embeds that patched code inside Next and contains no standalone
+  # picomatch package. Remove this metadata-only suppression when upstream ships.
+  SNYK-JS-PICOMATCH-21248802:
     - "*":
-        reason: &distrolessGlibcMinorReason >
-          Current Distroless Debian 13 and Debian Trixie provide no fixed package;
-          Debian classifies the issue as minor/no-DSA. The fixed Node/Caddy
-          runtime does not expose the affected libc API to attacker-controlled
-          input. Upgrade the pinned Distroless digest when Trixie is patched.
-        expires: &distrolessGlibcExpiry "2026-12-08T00:00:00.000Z"
-  SNYK-DEBIAN13-GLIBC-16115576:
-    - "*":
-        reason: *distrolessGlibcMinorReason
-        expires: *distrolessGlibcExpiry
-  SNYK-DEBIAN13-GLIBC-16325153:
-    - "*":
-        reason: *distrolessGlibcMinorReason
-        expires: *distrolessGlibcExpiry
-  SNYK-DEBIAN13-GLIBC-16325161:
-    - "*":
-        reason: *distrolessGlibcMinorReason
-        expires: *distrolessGlibcExpiry
-  SNYK-DEBIAN13-GLIBC-18605790:
-    - "*":
-        reason: *distrolessGlibcMinorReason
-        expires: *distrolessGlibcExpiry
-  SNYK-DEBIAN13-GLIBC-18612523:
-    - "*":
-        reason: *distrolessGlibcMinorReason
-        expires: *distrolessGlibcExpiry
-  SNYK-DEBIAN13-GLIBC-19233584:
-    - "*":
-        reason: *distrolessGlibcMinorReason
-        expires: *distrolessGlibcExpiry
-  SNYK-DEBIAN13-GLIBC-19269961:
-    - "*":
-        reason: *distrolessGlibcMinorReason
-        expires: *distrolessGlibcExpiry
-  SNYK-DEBIAN13-GLIBC-19339206:
-    - "*":
-        reason: *distrolessGlibcMinorReason
-        expires: *distrolessGlibcExpiry
-  SNYK-DEBIAN13-GLIBC-19383357:
-    - "*":
-        reason: *distrolessGlibcMinorReason
-        expires: *distrolessGlibcExpiry
-  SNYK-DEBIAN13-GLIBC-19402190:
-    - "*":
-        reason: *distrolessGlibcMinorReason
-        expires: *distrolessGlibcExpiry
+        reason: &picomatchLocalPatchReason >
+          Upstream has no fixed npm release. PrivCloud patches every installed
+          4.0.7 copy with a source-shape assertion and regression test, then
+          excludes the npm package from the runtime image.
+        expires: &picomatchLocalPatchExpiry "2027-03-11T00:00:00.000Z"
 
   # LOW x7: Debian and glibc upstream classify these legacy reports as
   # unimportant or standard behavior. The distroless runtime has no FTP/glob

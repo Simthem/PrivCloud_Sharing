@@ -14,6 +14,8 @@
 # + CVE-2026-39822 et CVE-2026-42505 -- corrigés par Go 1.26.5.
 # + CVE-2026-111943 (HIGH, crypto/x509), corrigé par Go 1.26.10.
 # + CVE-2026-97054 (net/http, MaxBytesReader), corrigé par Go 1.26.11.
+# + CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049 et
+# + CVE-2026-97053 (net/http, http2, mime), corrigés par Go 1.26.12.
 # Caddy 2.11.3 requis pour fixer CVE-2026-30851 (HIGH), CVE-2026-30852 (MEDIUM),
 # CVE-2026-45135 (HIGH - FastCGI splitPos), CVE-2026-45692 (MEDIUM - Admin /config bypass),
 # GHSA-gx7w-56w6-g48x (MEDIUM - PKI path matching bypass).
@@ -27,16 +29,16 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates curl git && \
     GO_ARCH="${TARGETARCH:-amd64}" && \
     case "$GO_ARCH" in \
-      amd64) GO_SHA256=9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec ;; \
-      arm64) GO_SHA256=6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e ;; \
+      amd64) GO_SHA256=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f ;; \
+      arm64) GO_SHA256=f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428 ;; \
       *) echo "Unsupported architecture: $GO_ARCH" >&2 && exit 1 ;; \
     esac && \
     curl -fsSL --retry 2 --retry-all-errors --connect-timeout 20 \
-      "https://go.dev/dl/go1.26.11.linux-$GO_ARCH.tar.gz" -o /tmp/go.tar.gz && \
+      "https://go.dev/dl/go1.26.12.linux-$GO_ARCH.tar.gz" -o /tmp/go.tar.gz && \
     echo "$GO_SHA256  /tmp/go.tar.gz" | sha256sum -c - && \
     tar -C /usr/local -xzf /tmp/go.tar.gz && \
     rm -f /tmp/go.tar.gz && \
-    test "$(go version)" = "go version go1.26.11 linux/$GO_ARCH" && \
+    test "$(go version)" = "go version go1.26.12 linux/$GO_ARCH" && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 FROM go-toolchain AS caddy-builder
@@ -91,14 +93,16 @@ RUN test "$(grep -Fc '[]interpreter.Interpretable{reqAttr}' modules/caddyhttp/ce
 # CVE-2026-40898 (CVSS 6.9, MEDIUM) : github.com/quic-go/quic-go/http3@v0.59.1
 # CVE-2026-114437, CVE-2026-118681 : github.com/go-chi/chi/v5 middleware trust/origin validation issues < 5.5.0.
 # CVE-2026-122132 : no fixed chi release yet. RedirectSlashes is not linked and the build fails if it ever is.
+# CVE-2026-97050 : Go 1.26 only compiles encoding/json/v2 under GOEXPERIMENT=jsonv2. The build fails if it is ever linked.
 # CVE-2026-39824 (LOW) : golang.org/x/sys < 0.44.0
 # SNYK-GOLANG-GITHUBCOMYUINGOLDMARKRENDERERHTML-15838406 (MEDIUM) : goldmark XSS < 1.7.17
 # SNYK-GOLANG-GOLANGORGXCRYPTOSSH* (CRITICAL x7 + HIGH x2 + MEDIUM x4) : golang.org/x/crypto/ssh{,/agent} < 0.52.0
-# GO-2026-5932 : golang.org/x/crypto/openpgp, fixed after v0.58.0 by commit 2f1f834330b2 (no tag yet).
-#   That commit needs golang.org/x/sys v0.49.0 and golang.org/x/text v0.43.0, pinned below with it.
+# GO-2026-5932 : golang.org/x/crypto/openpgp < 0.60.0.
+#   golang.org/x/net v0.64.0 needs x/crypto v0.60.0, x/sys v0.50.0 and x/text v0.44.0, pinned below with it.
 # SNYK-GOLANG-GOLANGORGXNETHTML* (CRITICAL x1 + MEDIUM x5) : golang.org/x/net/html < 0.55.0
 # CVE-2026-46600 : golang.org/x/net < 0.56.0
 # CVE-2026-78661, CVE-2026-97045 : golang.org/x/net/html < 0.62.0
+# CVE-2026-97044, CVE-2026-97047 : golang.org/x/net/idna and http2 < 0.64.0
 # CVE-2026-56852 : golang.org/x/text < 0.39.0
 # GHSA-gcjh-h69q-9w9g : github.com/google/cel-go <= 0.28.1
 # CVE-2026-37236 : grpc-gateway v2.30.0, mitigated below by disabling
@@ -113,9 +117,9 @@ RUN test "$(grep -Fc '[]interpreter.Interpretable{reqAttr}' modules/caddyhttp/ce
 # GHSA-gcjh-h69q-9w9g: Docker Scout marks cel-go < 0.30.0 as affected. Pin the
 # reviewed v0.30.0 release, which contains the sentinel-field fix, and verify
 # the compiled binary below so a transitive downgrade fails the image build.
-RUN go get golang.org/x/net@v0.62.0 \
-    && go get golang.org/x/text@v0.43.0 \
-    && go get golang.org/x/crypto@v0.58.1-0.20261009181718-2f1f834330b2 \
+RUN go get golang.org/x/net@v0.64.0 \
+    && go get golang.org/x/text@v0.44.0 \
+    && go get golang.org/x/crypto@v0.60.0 \
     && go get github.com/yuin/goldmark@v1.7.17 \
     && go get google.golang.org/grpc@v1.83.2 \
     && go get github.com/go-jose/go-jose/v3@v3.0.5 \
@@ -134,7 +138,7 @@ RUN go get golang.org/x/net@v0.62.0 \
     && go get go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v0.23.0 \
     && go get github.com/quic-go/quic-go/http3@v0.59.1 \
     && go get github.com/go-chi/chi/v5@v5.5.0 \
-    && go get golang.org/x/sys@v0.49.0 \
+    && go get golang.org/x/sys@v0.50.0 \
     && go get github.com/smallstep/certificates@v0.30.2 \
     && go get go.etcd.io/bbolt@cae11e991754 \
     && go mod tidy \
@@ -146,10 +150,10 @@ RUN go get golang.org/x/net@v0.62.0 \
     && go mod download go.etcd.io/bbolt \
     && go mod tidy \
     && go mod edit \
-        -replace=golang.org/x/net=golang.org/x/net@v0.62.0 \
-        -replace=golang.org/x/text=golang.org/x/text@v0.43.0 \
-        -replace=golang.org/x/crypto=golang.org/x/crypto@v0.58.1-0.20261009181718-2f1f834330b2 \
-        -replace=golang.org/x/sys=golang.org/x/sys@v0.49.0 \
+        -replace=golang.org/x/net=golang.org/x/net@v0.64.0 \
+        -replace=golang.org/x/text=golang.org/x/text@v0.44.0 \
+        -replace=golang.org/x/crypto=golang.org/x/crypto@v0.60.0 \
+        -replace=golang.org/x/sys=golang.org/x/sys@v0.50.0 \
         -replace=github.com/go-chi/chi/v5=github.com/go-chi/chi/v5@v5.5.0 \
         -replace=go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptrace-grpc=go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptrace-grpc@v1.47.0 \
         -replace=go.opentelemetry.io/otel/log=go.opentelemetry.io/otel/log@v1.47.0 \
@@ -167,9 +171,9 @@ RUN go get golang.org/x/net@v0.62.0 \
     && go mod edit -require=github.com/grpc-ecosystem/grpc-gateway/v2@v2.30.0 \
     && echo "=== Security replace pins verification ===" \
     && grep -E 'replace|x/net|x/text|x/crypto|x/sys|go-chi/chi/v5' go.mod \
-    && test "$(go list -m -f '{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version}}{{end}}' golang.org/x/net)" = "v0.62.0" \
-    && test "$(go list -m -f '{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version}}{{end}}' golang.org/x/text)" = "v0.43.0" \
-    && go list -m golang.org/x/crypto | grep 'v0.58.1-0.20261009181718-2f1f834330b2' \
+    && test "$(go list -m -f '{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version}}{{end}}' golang.org/x/net)" = "v0.64.0" \
+    && test "$(go list -m -f '{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version}}{{end}}' golang.org/x/text)" = "v0.44.0" \
+    && go list -m golang.org/x/crypto | grep 'v0.60.0' \
     && go list -m github.com/go-chi/chi/v5 | grep 'v5.5.0' \
     && test "$(go list -m -f '{{.Version}}' google.golang.org/grpc)" = "v1.83.2" \
     && test "$(go list -m -f '{{.Version}}' github.com/google/cel-go)" = "v0.30.0" \
@@ -217,8 +221,8 @@ RUN GRPC_GATEWAY_MUX="$(go env GOMODCACHE)/github.com/grpc-ecosystem/grpc-gatewa
 
 # Compiler Caddy (binaire statique, stripped, sans symboles de debug)
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /usr/bin/caddy ./cmd/caddy \
-    && go version -m /usr/bin/caddy | head -n 1 | grep -F 'go1.26.11' \
-    && go version -m /usr/bin/caddy | grep -Eq '=>[[:space:]]+golang[.]org/x/net[[:space:]]+v0[.]62[.]0' \
+    && go version -m /usr/bin/caddy | head -n 1 | grep -F 'go1.26.12' \
+    && go version -m /usr/bin/caddy | grep -Eq '=>[[:space:]]+golang[.]org/x/net[[:space:]]+v0[.]64[.]0' \
     && go version -m /usr/bin/caddy | grep -Eq \
         'dep[[:space:]]+google[.]golang[.]org/grpc[[:space:]]+v1[.]83[.]2' \
     && go version -m /usr/bin/caddy | grep -Eq \
@@ -230,6 +234,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /usr/bin/caddy ./cmd/ca
     && go version -m /usr/bin/caddy | grep -Eq \
         'dep[[:space:]]+github[.]com/klauspost/compress[[:space:]]+v1[.]20[.]3' \
     && ! grep -q 'go-chi/chi/v5/middleware[.]RedirectSlashes' /usr/bin/caddy \
+    && ! grep -q 'encoding/json/v2[.]' /usr/bin/caddy \
     && go clean -cache -modcache
 
 # ---------------------------
@@ -241,7 +246,8 @@ FROM go-toolchain AS runtime-init-builder
 WORKDIR /src
 COPY scripts/docker/runtime-init.go .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /runtime-init ./runtime-init.go \
-    && go version -m /runtime-init | head -n 1 | grep -F 'go1.26.11'
+    && go version -m /runtime-init | head -n 1 | grep -F 'go1.26.12' \
+    && ! grep -q 'encoding/json/v2[.]' /runtime-init
 
 # ---------------------------
 # Stage 0c: Build the exact OpenSSL 3.5.9 release
@@ -429,11 +435,11 @@ RUN apt-get update && \
     rm -rf /usr/local/lib/node_modules/npm/node_modules/tar && \
     mkdir -p /usr/local/lib/node_modules/npm/node_modules/tar && \
     tar xzf /tmp/tar.tgz -C /usr/local/lib/node_modules/npm/node_modules/tar --strip-components=1 && \
-    # CVE-2026-33671 (HIGH) / CVE-2026-33672 (MEDIUM) : npm -> tinyglobby -> picomatch 4.0.3.
-    # Même technique : remplacement direct via tarball picomatch@4.0.4.
-    PICO_URL=https://registry.npmjs.org/picomatch/-/picomatch-4.0.4.tgz && \
+    # CVE-2026-112366 (HIGH) : aucune version npm corrigée après picomatch 4.0.7.
+    # Installer la dernière base publiée, puis appliquer le correctif local vérifié.
+    PICO_URL=https://registry.npmjs.org/picomatch/-/picomatch-4.0.7.tgz && \
     curl -fsSL "$PICO_URL" -o /tmp/picomatch.tgz && \
-    echo '40ff3c0402af31a9bfdcdc47eaf8f6a36d51e8c8f165401dea7970012fe99c6bcdf4854ba1c2c7c46608cc5860e9f510fb9b61e8fe1dbf8796f635f70d2223ec  /tmp/picomatch.tgz' | sha512sum -c - && \
+    echo 'a9c26ef3c436216a89b030f9dbd24a31dc069bf76f2275b81ef427470887f49b62849bf318eb1c0ed1c4df1d6904a794393cac43c91598b9c9da426eef285c18  /tmp/picomatch.tgz' | sha512sum -c - && \
     PICO_DIR=/usr/local/lib/node_modules/npm/node_modules/tinyglobby/node_modules/picomatch && \
     rm -rf "$PICO_DIR" && \
     mkdir -p "$PICO_DIR" && \
@@ -452,6 +458,11 @@ RUN apt-get update && \
     find /usr/local/lib/node_modules/npm -path '*/node_modules/brace-expansion/package.json' \
     -exec node -e "const fs=require('fs'); const p=process.argv[1]; const v=JSON.parse(fs.readFileSync(p,'utf8')).version; if (v !== '5.0.12') { console.error(p + ': ' + v); process.exit(1); }" {} \;
 
+COPY scripts/patch-picomatch.cjs /usr/local/lib/privcloud/patch-picomatch.cjs
+RUN cd /usr/local/lib/node_modules/npm/node_modules/tinyglobby && \
+    node /usr/local/lib/privcloud/patch-picomatch.cjs && \
+    node -e "const a=require('/usr/local/lib/privcloud/patch-picomatch.cjs'); a.assertPatchedPicomatch(require('picomatch'))"
+
 # ---------------------------
 # Stage 1b: Frontend dependencies
 # ---------------------------
@@ -459,6 +470,7 @@ FROM base AS frontend-deps
 WORKDIR /opt/app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 COPY frontend/vendor ./vendor
+COPY scripts/patch-picomatch.cjs /opt/app/scripts/patch-picomatch.cjs
 COPY scripts/patch-fflate.cjs /opt/app/scripts/patch-fflate.cjs
 
 RUN npm ci
@@ -533,15 +545,15 @@ COPY verification/contractor/test/evidence.test.mjs \
 COPY backend/src/teamExternal/evidence-verifier.py /opt/app/backend/src/teamExternal/evidence-verifier.py
 
 
-# CVE-2026-33671 (HIGH) / CVE-2026-33672 (MEDIUM) - picomatch < 4.0.4
-# Next.js 16.x embarque picomatch ~4.0.3 pré-compilé dans dist/compiled/picomatch/.
-# Les npm overrides ne peuvent PAS patcher du code pré-compilé par Vercel.
-# Solution : rediriger vers node_modules/picomatch@4.0.4 (installé via l'override).
-# @vercel/nft (standalone build) tracera le require() et inclura la bonne version.
-RUN echo 'module.exports=require("picomatch");' > node_modules/next/dist/compiled/picomatch/index.js && \
-    node -e "var v=require('picomatch/package.json').version; \
-    require('fs').writeFileSync('node_modules/next/dist/compiled/picomatch/package.json', \
-    JSON.stringify({name:'picomatch',version:v,main:'index.js',license:'MIT'}))"
+# Next.js embarque sa propre copie compilée de picomatch. Remplacer cette copie
+# par la base 4.0.7 corrigée localement avant le build couvre CVE-2026-112366,
+# ainsi que les correctifs précédents CVE-2026-33671 et CVE-2026-33672.
+RUN set -e; \
+    COMPILED="node_modules/next/dist/compiled/picomatch"; \
+    rm -rf "$COMPILED" && mkdir -p "$COMPILED"; \
+    cp -R node_modules/picomatch/. "$COMPILED"/; \
+    node /usr/local/lib/privcloud/patch-picomatch.cjs; \
+    node -e "const a=require('/usr/local/lib/privcloud/patch-picomatch.cjs'); a.assertPatchedPicomatch(require('./node_modules/next/dist/compiled/picomatch'))"
 
 # Normalize proxy settings before global-agent reads them.
 ENV NODE_OPTIONS="--require ./global-agent-bootstrap.js"
@@ -551,31 +563,21 @@ COPY scripts/build-third-party-notices.mjs /opt/app/scripts/build-third-party-no
 RUN node /opt/app/scripts/build-third-party-notices.mjs
 RUN npm run build
 
-# Post-build: éradiquer picomatch 4.0.3 du standalone output.
-# @vercel/nft recopie le répertoire compiled/ tel quel depuis node_modules/next,
-# ignorant potentiellement nos patches pré-build.
-# Stratégie : supprimer le picomatch compilé dans standalone, le remplacer par
-# un proxy require() vers le vrai picomatch@4.0.4, et s'assurer que le vrai
-# paquet est bien présent dans le tree standalone.
+# Le runtime standalone reçoit uniquement la copie corrigée intégrée à Next.
+# Le paquet npm picomatch reste un outil de build et ne doit pas entrer dans
+# l'image finale ni être redétecté comme une dépendance runtime vulnérable.
 RUN set -e; \
     COMPILED=".next/standalone/node_modules/next/dist/compiled/picomatch"; \
     REAL=".next/standalone/node_modules/picomatch"; \
-    # 1) Écraser le code compilé par un redirect vers le vrai module
     rm -rf "$COMPILED" && mkdir -p "$COMPILED" && \
-    echo 'module.exports=require("picomatch");' > "$COMPILED/index.js" && \
-    printf '{"name":"picomatch","version":"4.0.4","main":"index.js","license":"MIT"}\n' \
-        > "$COMPILED/package.json" && \
-    # 2) Copier le vrai picomatch@4.0.4 dans standalone s'il n'y est pas
-    if [ ! -d "$REAL" ]; then cp -r node_modules/picomatch "$REAL"; fi && \
-    # 3) Forcer la version dans le vrai picomatch aussi (belt & suspenders)
-    node -e "var f='$REAL/package.json', \
-        p=JSON.parse(require('fs').readFileSync(f,'utf8')); \
-        p.version='4.0.4'; \
-        require('fs').writeFileSync(f,JSON.stringify(p,null,2))" && \
-    # 4) Vérification
-    echo "=== picomatch versions in standalone ===" && \
-    find .next/standalone -name 'package.json' -path '*/picomatch/*' \
-        -exec sh -c 'echo "$1: $(node -e "console.log(JSON.parse(require(\"fs\").readFileSync(\"$1\",\"utf8\")).version)")"' _ {} \;
+    cp -R node_modules/picomatch/. "$COMPILED"/ && \
+    (cd .next/standalone && NODE_OPTIONS= node /usr/local/lib/privcloud/patch-picomatch.cjs && \
+      NODE_OPTIONS= node -e "const a=require('/usr/local/lib/privcloud/patch-picomatch.cjs'); a.assertPatchedPicomatch(require('./node_modules/next/dist/compiled/picomatch'))") && \
+    node -e "const fs=require('fs'); const f='$COMPILED/package.json'; const p=JSON.parse(fs.readFileSync(f,'utf8')); const baseVersion=p.version; p.name='next-compiled-picomatch'; delete p.version; delete p.scripts; delete p.devDependencies; p.private=true; p.privcloudSecurityPatch={baseVersion,cve:'CVE-2026-112366'}; fs.writeFileSync(f,JSON.stringify(p,null,2)+'\n')" && \
+    rm -rf "$REAL" && \
+    test ! -d "$REAL" && \
+    test -z "$(find .next/standalone -type f -path '*/node_modules/picomatch/package.json' -print -quit)" && \
+    grep -Fq 'CVE-2026-112366: reject single-branch extglobs' "$COMPILED/lib/parse.js"
 
 # Keep the full-build image subject to the same standalone PostCSS floor as
 # the cached-builder image. Use POSIX find -exec; Debian /bin/sh has no read -d.
@@ -594,6 +596,7 @@ FROM base AS backend-deps
 WORKDIR /opt/app/backend
 COPY backend/package.json backend/package-lock.json ./
 COPY backend/vendor ./vendor
+COPY scripts/patch-picomatch.cjs /opt/app/scripts/patch-picomatch.cjs
 
 RUN npm ci
 
@@ -691,12 +694,13 @@ RUN set -eu; \
 # ---------------------------
 # Stage 7: Shell-less distroless runtime
 # ---------------------------
-# This digest contains Debian's libc6 2.41-12+deb13u5 security update
+# This digest contains Debian's libc6 2.41-12+deb13u6 security update
 # (CVE-2026-5450 and CVE-2026-5928 since deb13u4, CVE-2026-86805 and 13
-# other glibc fixes since deb13u5).
+# other glibc fixes since deb13u5, CVE-2026-136270 and 7 other glibc fixes
+# since deb13u6).
 # DSA-6572-1: it also contains ca-certificates 20250419+deb13u1.
 # Its time zone rules are tzdata 2026f.
-FROM gcr.io/distroless/base-nossl-debian13:latest@sha256:f21fdfe4ede467d9ea8a6caaec1f8381ea4502243a3e8bb1c43df80c6fbaaeae AS runner
+FROM gcr.io/distroless/base-nossl-debian13:latest@sha256:aab9cf53da97798026be648b5437aedac7ea65ef03cdc43b2a5f362e07f4f603 AS runner
 
 COPY .docker/vex.json /usr/share/security/privcloud.vex.json
 
@@ -735,6 +739,7 @@ COPY --chown=1000:1000 --from=frontend-builder /opt/app/frontend/public/img /tmp
 # --- Backend ---
 WORKDIR /opt/app/backend
 COPY --chown=1000:1000 --from=backend-builder /opt/app/backend/node_modules ./node_modules
+COPY --chown=1000:1000 backend/vendor/safe-diff ./vendor/safe-diff
 COPY --chown=1000:1000 --from=backend-builder /opt/app/backend/dist ./dist
 COPY --chown=1000:1000 --from=backend-builder /opt/app/backend/prisma ./prisma
 COPY --chown=1000:1000 --from=backend-builder /opt/app/backend/package.json ./

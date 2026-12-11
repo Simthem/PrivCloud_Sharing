@@ -116,7 +116,7 @@ At the moment we only have system tests for the backend. To run these tests, run
 
 The production Docker image uses a multi-stage build:
 
-1. **caddy-builder** - Compiles Caddy from source with Go 1.26.11 and patched modules
+1. **caddy-builder** - Compiles Caddy from source with Go 1.26.12 and patched modules
 2. **runtime-init-builder** - Compiles the static UID/GID and volume initialization helper
 3. **base** - Provides Node 24 and build tools to build-only stages
 4. **frontend-deps** / **frontend-builder** - Installs dependencies and builds the Next.js standalone output

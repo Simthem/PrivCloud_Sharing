@@ -1,3 +1,65 @@
+## [1.26.14](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.26.13...v1.26.14) (2026-12-11)
+
+### Features
+
+- Team notifications use hybrid X25519 + ML-KEM-768 envelopes by default.
+  New teams start with the option on and existing teams are switched on,
+  except those whose administrator turned it off, as the team access log
+  records. A member without an ML-KEM key keeps X25519. A team created by the
+  previous colour during a rolling upgrade keeps the option off until an
+  administrator turns it on.
+- An access grant wrapped with X25519 alone is wrapped again with X25519 and
+  ML-KEM-768 once its recipient holds an ML-KEM key. The recipient's browser
+  does it after loading its keys, up to 250 grants per page load, and opens
+  each new wrap with its own keys before sending it. The server replaces a
+  wrap only if it still holds the one the browser read, the recipient has an
+  active ML-KEM key and the ciphertext keeps its length
+  (`GET /api/crypto/grants/me/classical`, `POST /api/crypto/grants/upgrade`).
+- The browser registers only the X25519 identity key. The Ed25519 key it also
+  generated signed nothing. Ed25519 keys already registered stay stored and
+  accepted, and the key repair no longer asks for one.
+
+### Security
+
+- The runtime image moves to the distroless Debian 13 digest with libc6
+  2.41-12+deb13u6, which fixes CVE-2026-136270 (high) as well as
+  CVE-2026-84243, CVE-2026-100290, CVE-2026-115819, CVE-2026-121757,
+  CVE-2026-121758, CVE-2026-124024 and CVE-2026-126765. The VEX drops these
+  statements and covers CVE-2026-145112, CVE-2026-146837 and CVE-2026-146838,
+  which Debian has not fixed yet: no binary in the image imports the regex or
+  catopen functions, and the image ships no locale data. `.snyk` drops the
+  glibc ignores fixed since deb13u4.
+- Caddy and runtime-init are built with Go 1.26.12 (CVE-2026-97044,
+  CVE-2026-97047, CVE-2026-97048, CVE-2026-97049, CVE-2026-97053) and
+  golang.org/x/net 0.64.0 (GO-2026-7051, GO-2026-7052), with x/crypto
+  0.60.0, x/sys 0.50.0 and x/text 0.44.0 that it requires. CVE-2026-97050
+  only affects `encoding/json/v2`, which Go 1.26 compiles only under
+  `GOEXPERIMENT=jsonv2`. The build fails if either binary links it, and the
+  VEX records it.
+- No release of `diff` fixes CVE-2026-147505 (SNYK-JS-DIFF-24169313), a
+  denial of service when applying crafted patches. The backend and the
+  scripts use `backend/vendor/safe-diff`, jsdiff 8.0.4 with the upstream fix,
+  through an npm override, and the images copy it. A test applies 20,000
+  sections and checks the wiring.
+- css-what 8.1.0 in the docs through an npm override (GHSA-4x64-245j-54h4,
+  GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff). The built site is unchanged and
+  the docs dependency test requires it.
+- picomatch 4.0.7 is still affected by CVE-2026-112366 (ReDoS) and no release
+  fixes it. The web app, the backend, the docs and the scripts patch it at
+  install with `scripts/patch-picomatch.cjs`. The image patches the copy npm
+  installs and the copy compiled into Next.js, and ships no other one. The
+  security tests of the web app and the backend check the patch.
+
+### Bug Fixes
+
+- Once the SafeLine session has expired, the next page change loads the page
+  again as a full document, so the challenge runs at top level instead of
+  failing on the next API call or upload. When no API answer confirmed the
+  session in the last 3 minutes, the page asks `/api/configs` after the
+  change and reloads if the session is gone. No reload happens during an
+  upload or a download handled by the page, and at most one every 10 minutes
+  per tab.
+
 ## [1.26.13](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.26.12...v1.26.13) (2026-12-07)
 
 ### Features

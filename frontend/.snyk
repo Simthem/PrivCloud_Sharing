@@ -35,3 +35,13 @@ ignore:
           case). frontend/test/code-preview.test.mjs verifies both limits.
         expires: "2026-12-24T00:00:00.000Z"
 
+  # HIGH: picomatch single-branch repeated-extglob ReDoS (CVE-2026-112366).
+  # No fixed npm release exists yet. The postinstall hook patches 4.0.7 and the
+  # security suite verifies the vulnerable patterns before builds can pass.
+  SNYK-JS-PICOMATCH-21248802:
+    - "*":
+        reason: >
+          Upstream has no fixed npm release. PrivCloud patches every installed
+          4.0.7 copy with a source-shape assertion and regression test, then
+          excludes the npm package from the runtime image.
+        expires: "2027-03-11T00:00:00.000Z"

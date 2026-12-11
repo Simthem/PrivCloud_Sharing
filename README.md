@@ -154,10 +154,11 @@ Files are encrypted client-side using AES-256-GCM through the Web Crypto API.
   fragment.
 - Access grants carry encrypted key material for the recipient, using X25519
   and ML-KEM-768 when an active compatible recipient PQ key is available.
-  Other recipients keep the classical X25519 format.
-- The public crypto layer stores X25519/Ed25519 identity keys and ML-KEM-768
-  public-key metadata. Team administrators can explicitly enable hybrid
-  ML-KEM/X25519 encryption for notification actions.
+  Other recipients get the classical X25519 format until their browser wraps
+  it again with ML-KEM-768.
+- The public crypto layer stores X25519 identity keys and ML-KEM-768
+  public-key metadata. Notification actions use hybrid ML-KEM/X25519
+  encryption unless a team administrator turns it off.
 
 The current web app uses per-share keys and encrypted names whatever the
 flags below say, and the backend accepts them from every client that writes
@@ -204,8 +205,10 @@ logs do not record an IP address. Authentication and signature evidence retain
 their own IP handling.
 
 Access grants combine X25519 and ML-KEM-768 when the recipient has an active
-ML-KEM-768 key. Recipients without that key keep the X25519 path. This grant
-choice is independent from the team's optional hybrid notification setting.
+ML-KEM-768 key. Recipients without that key get the X25519 path, and their
+browser wraps the grant again with ML-KEM-768 once they hold one. This grant
+choice is independent from the team's hybrid notification setting, on by
+default.
 Old grants remain readable. Team key rotation stages encrypted share titles
 and request subjects and commits them atomically with the new key. A failed or
 incomplete metadata rotation prevents completion and can be resumed.

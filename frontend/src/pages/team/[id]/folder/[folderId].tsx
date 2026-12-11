@@ -2577,7 +2577,7 @@ const TeamFolderPage = () => {
             teamKeyB64={teamKeyB64}
             currentUserId={user?.id || ""}
             pqNotificationEncryptionEnabled={
-              team.pqNotificationEncryptionEnabled ?? false
+              team.pqNotificationEncryptionEnabled ?? true
             }
           />
         )}

@@ -3668,7 +3668,7 @@ export default {
   "team.settings.pqNotifications.enabled":
     "Use hybrid ML-KEM-768 encryption for Team notifications",
   "team.settings.pqNotifications.help":
-    "When enabled, notifications for members with an ML-KEM key use X25519 + ML-KEM-768. Members without a PQ key keep the existing X25519 encryption.",
+    "On by default. Notifications for members with an ML-KEM key use X25519 + ML-KEM-768. Members without a PQ key keep the X25519 encryption.",
   "team.fileRequest.metadata.encryptedHint":
     "The subject and note are end-to-end encrypted with the team key. Only the members who hold it can read them.",
   "team.fileRequest.encryptedSubject": "Encrypted request",

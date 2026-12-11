@@ -3636,7 +3636,7 @@ export default {
   "team.settings.pqNotifications.enabled":
     "Utiliser le chiffrement hybride ML-KEM-768 pour les notifications de l'équipe",
   "team.settings.pqNotifications.help":
-    "Une fois activées, les notifications des membres disposant d'une clé ML-KEM utilisent X25519 + ML-KEM-768. Les autres membres conservent le chiffrement X25519 existant.",
+    "Activé par défaut. Les notifications des membres disposant d'une clé ML-KEM utilisent X25519 + ML-KEM-768. Les autres membres conservent le chiffrement X25519.",
   "team.fileRequest.metadata.encryptedHint":
     "Le sujet et la note sont chiffrés de bout en bout avec la clé de l'équipe. Seuls les membres qui la détiennent peuvent les lire.",
   "team.fileRequest.encryptedSubject": "Demande chiffrée",

@@ -17,6 +17,7 @@ test("locked query parsers, worker pools and selector parsers include the securi
     ["qs", "6.17.0"],
     ["tinypool", "2.1.2"],
     ["postcss-selector-parser", "7.1.6"],
+    ["css-what", "8.1.0"],
   ]) {
     const entries = Object.entries(lock.packages).filter(
       ([location]) =>
@@ -75,6 +76,31 @@ test("Tinypool ignores inherited worker and task options", () => {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("SVGO parses and writes back deeply nested selectors without exhausting the stack", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--input-type=commonjs",
+      "--eval",
+      `
+    const assert = require("node:assert/strict");
+    const cssWhat = require("css-what");
+    const { optimize } = require("svgo");
+    const nested = "a" + ":not(".repeat(20_000) + "b" + ")".repeat(20_000);
+    assert.equal(cssWhat.stringify(cssWhat.parse(nested)), nested);
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg"><style>g > rect:not(.x) { fill: red }</style>' +
+      '<g><rect width="1" height="1"/><rect class="x" width="2" height="2"/></g></svg>';
+    const out = optimize(svg, { plugins: ["inlineStyles"] }).data;
+    assert.match(out, /<rect width="1" height="1" style="fill:red"\\/>/);
+  `,
+    ],
+    { cwd: docsRoot, encoding: "utf8", timeout: 10_000 },
+  );
+  assert.equal(result.error, undefined, result.error?.message);
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test("flat CSS selectors are parsed within a bounded execution time", () => {

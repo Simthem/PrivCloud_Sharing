@@ -1,9 +1,9 @@
 {
   "name": "privcloud-sharing-frontend",
   "license": "AGPL-3.0-only",
-  "version": "1.26.13",
+  "version": "1.26.14",
   "scripts": {
-    "postinstall": "node ../scripts/patch-fflate.cjs",
+    "postinstall": "node ../scripts/patch-picomatch.cjs && node ../scripts/patch-fflate.cjs",
     "dev": "node ../scripts/patch-fflate.cjs && node scripts/copy-pdf-worker.mjs && next dev --webpack",
     "prebuild": "node ../scripts/patch-fflate.cjs && node ../scripts/build-public-verification.mjs && node scripts/copy-pdf-worker.mjs && node scripts/build-photo-registration.mjs && node scripts/build-image-decoders.mjs && node scripts/build-video-decoders.mjs && sh scripts/strip-legacy-polyfills.sh",
     "build": "next build --webpack",
@@ -14,7 +14,7 @@
     "format": "prettier --end-of-line=auto --write \"src/**/*.ts*\"",
     "test:companion-browser": "node test/bridge-local-network-browser-smoke.cjs",
     "test:companion-browser:real": "node test/bridge-local-network-browser-smoke.cjs --real-companion",
-    "test:security": "node --test test/dependency-security.test.mjs test/brace-patterns-security.test.mjs test/fflate-security.test.mjs",
+    "test:security": "node --test test/dependency-security.test.mjs test/brace-patterns-security.test.mjs test/picomatch-security.test.mjs test/fflate-security.test.mjs",
     "test:preview-browser": "node test/preview-browser-smoke.cjs",
     "test:video-preview-browser": "node --no-warnings --experimental-transform-types --import ./test/register-ts.mjs test/video-preview-browser-smoke.cjs"
   },

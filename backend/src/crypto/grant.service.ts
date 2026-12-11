@@ -14,7 +14,10 @@ import {
   BulkCreateGrantsDTO,
   GRANT_ALGORITHM_HYBRID,
   GRANT_ALGORITHM_X25519,
+  UpgradeAccessGrantsDTO,
 } from "./dto/crypto.dto";
+
+const CLASSICAL_GRANT_PAGE = 50;
 
 @Injectable()
 export class AccessGrantService {
@@ -318,6 +321,100 @@ export class AccessGrantService {
     }
 
     return visibleGrants;
+  }
+
+  /** The recipient's classical grants it can still read, one page at a time. */
+  async getMyClassicalGrants(userId: string, cursor?: string) {
+    const page = await this.prisma.accessGrant.findMany({
+      where: {
+        userId,
+        status: "ACTIVE",
+        algorithm: GRANT_ALGORITHM_X25519,
+        kemCiphertext: null,
+        ...(cursor ? { id: { gt: cursor } } : {}),
+      },
+      select: {
+        id: true,
+        encryptedFileKey: true,
+        ephemeralPublicKey: true,
+        nonce: true,
+        fileId: true,
+        teamFileId: true,
+        shareId: true,
+      },
+      orderBy: { id: "asc" },
+      take: CLASSICAL_GRANT_PAGE,
+    });
+
+    const grants = [];
+    for (const { fileId, teamFileId, shareId, ...grant } of page) {
+      if (await this.canReadGrant(userId, { fileId, teamFileId, shareId })) {
+        grants.push(grant);
+      }
+    }
+    return {
+      grants,
+      next:
+        page.length === CLASSICAL_GRANT_PAGE ? page[page.length - 1].id : null,
+    };
+  }
+
+  /**
+   * The recipient wraps its classical grants again with ML-KEM-768. Only the
+   * wrap it read is replaced, a grant changed meanwhile is left as it is.
+   */
+  async upgradeMyGrants(userId: string, dto: UpgradeAccessGrantsDTO) {
+    const pqKey = await this.prisma.userPQKey.findFirst({
+      where: { userId, isActive: true },
+      select: { id: true },
+    });
+    if (!pqKey) throw new BadRequestException("No active ML-KEM key");
+
+    let upgraded = 0;
+    for (const grant of dto.grants) {
+      // The same key is wrapped, so the ciphertext keeps its length.
+      if (
+        grant.encryptedFileKey.length !== grant.previousEncryptedFileKey.length
+      ) {
+        continue;
+      }
+      const classical = {
+        id: grant.id,
+        userId,
+        status: "ACTIVE",
+        algorithm: GRANT_ALGORITHM_X25519,
+        kemCiphertext: null,
+      };
+      const target = await this.prisma.accessGrant.findFirst({
+        where: classical,
+        select: { fileId: true, teamFileId: true, shareId: true },
+      });
+      if (!target || !(await this.canReadGrant(userId, target))) continue;
+
+      const { count } = await this.prisma.accessGrant.updateMany({
+        where: {
+          ...classical,
+          encryptedFileKey: grant.previousEncryptedFileKey,
+          ephemeralPublicKey: grant.previousEphemeralPublicKey,
+          nonce: grant.previousNonce,
+        },
+        data: {
+          encryptedFileKey: grant.encryptedFileKey,
+          ephemeralPublicKey: grant.ephemeralPublicKey,
+          nonce: grant.nonce,
+          kemCiphertext: grant.kemCiphertext,
+          algorithm: GRANT_ALGORITHM_HYBRID,
+        },
+      });
+      upgraded += count;
+    }
+
+    if (upgraded > 0) {
+      this.logger.log(
+        `Grants wrapped with ML-KEM-768: ${upgraded} for user ${userId}`,
+      );
+    }
+    return { upgraded, skipped: dto.grants.length - upgraded };
   }
 
   /**

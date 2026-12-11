@@ -24,6 +24,7 @@ mock.module(
         if (challengeFails) throw new Error("blocked");
       },
       validateSafeLineSession: async () => true,
+      noteSafeLineSessionValid: () => {},
     },
   },
 );

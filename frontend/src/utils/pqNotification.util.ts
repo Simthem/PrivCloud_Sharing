@@ -1,6 +1,6 @@
 /**
- * ML-KEM notification encryption is a Team-level opt-in. A member without a
- * registered PQ public key must retain the compatible X25519-only envelope.
+ * ML-KEM notification encryption is on unless the Team turns it off. A member
+ * without a registered PQ public key keeps the X25519-only envelope.
  */
 export const selectPqNotificationPublicKey = (
   teamOptedIn: boolean,
