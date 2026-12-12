@@ -5,9 +5,9 @@ import {
   isUploadActive,
 } from "../services/upload-state.service";
 import {
+  checkSafeLinePageSession,
   claimSafeLineReload,
   isSafeLineSessionExpired,
-  recheckSafeLineSession,
 } from "../utils/safelineChallenge.util";
 
 const canReload = () =>
@@ -42,7 +42,8 @@ export default function useSafeLineReload() {
       _url: string,
       { shallow }: { shallow: boolean },
     ) => {
-      if (shallow || !(await recheckSafeLineSession()) || !canReload()) return;
+      if (shallow || !(await checkSafeLinePageSession()) || !canReload())
+        return;
       window.location.reload();
     };
 

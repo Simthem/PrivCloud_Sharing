@@ -2392,6 +2392,16 @@ export default {
   "safeline.notify.message-popup-blocked":
     "Votre navigateur a bloqué la fenêtre de vérification de sécurité, car elle s'est ouverte pendant que l'onglet PrivCloud était en arrière-plan. Cliquez sur {link} pour l'ouvrir, le transfert reprendra automatiquement. Pour ne plus être interrompu, autorisez les fenêtres pop-up et les redirections pour {host} : cliquez sur l'icône de fenêtre bloquée dans la barre d'adresse (ou sur le bandeau d'avertissement), puis choisissez de toujours les autoriser.",
   "safeline.notify.link": "Résoudre maintenant",
+  "upload.session.verifying.title": "Vérification de sécurité en cours",
+  "upload.session.kept": "Votre sélection de fichiers est conservée.",
+  "upload.session.expired.title": "Vérification de sécurité expirée",
+  "upload.session.expired.message": "La vérification anti-robot a expiré pendant que la page restait ouverte. Confirmez pour la renouveler, votre sélection de fichiers est conservée.",
+  "upload.session.expired.confirm": "Confirmer",
+  "upload.session.failed.title": "La vérification n'a pas abouti",
+  "upload.session.failed.message": "Réessayez. Une petite fenêtre de vérification s'ouvre puis se ferme d'elle-même, votre sélection de fichiers est conservée.",
+  "upload.session.failed.popup-blocked": "Votre navigateur a bloqué la fenêtre de vérification. Autorisez les fenêtres pop-up pour {host}, puis réessayez.",
+  "upload.session.failed.retry": "Réessayer",
+  "upload.session.reload": "Recharger la page (sélection à refaire)",
   "safeline.os-notify.title": "PrivCloud : vérification de sécurité requise",
   "safeline.os-notify.body":
     "Votre transfert attend une vérification de sécurité. Revenez sur l'onglet PrivCloud et cliquez sur « Résoudre maintenant ».",

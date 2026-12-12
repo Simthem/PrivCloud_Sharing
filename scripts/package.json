@@ -1,7 +1,7 @@
 {
   "name": "scripts",
   "license": "AGPL-3.0-only",
-  "version": "1.26.14",
+  "version": "1.26.15",
   "scripts": {
     "generate-example-config": "ts-node generate-example-config.ts",
     "postinstall": "node ./patch-picomatch.cjs"

@@ -25,6 +25,7 @@ import { TbInfoCircle, TbFolder, TbKey } from "react-icons/tb";
 import { TbCloudDownload, TbCloudUpload } from "react-icons/tb";
 import Meta from "../../components/Meta";
 import Dropzone from "../../components/upload/Dropzone";
+import UploadSessionNotice from "../../components/upload/UploadSessionNotice";
 import FileList from "../../components/upload/FileList";
 import WebDavImportModal from "../../components/upload/WebDavImportModal";
 import showCompletedUploadModal from "../../components/upload/modals/showCompletedUploadModal";
@@ -32,6 +33,7 @@ import showCreateUploadModal from "../../components/upload/modals/showCreateUplo
 import useConfig from "../../hooks/config.hook";
 import useConfirmLeave from "../../hooks/confirm-leave.hook";
 import useTranslate from "../../hooks/useTranslate.hook";
+import useSafeLineUploadGuard from "../../hooks/safelineUploadGuard.hook";
 import useUser from "../../hooks/user.hook";
 import useTeamKey from "../../hooks/useTeamKey.hook";
 import useFileRequestInfos from "../../hooks/useFileRequestInfos.hook";
@@ -209,6 +211,10 @@ const Upload = ({
   const [completionRetry, setCompletionRetry] = useState(0);
   const hasPendingFinalization =
     uploadWorkersFinished && !!createdShare?.id && files.length > 0;
+  const uploadSession = useSafeLineUploadGuard({
+    hasFiles: files.length > 0,
+    busy: isUploading || hasPendingFinalization,
+  });
   const [webDavOpened, setWebDavOpened] = useState(false);
   const [hasLocalE2EKey, setHasLocalE2EKey] = useState(false);
   const [localE2EKeyResolved, setLocalE2EKeyResolved] = useState(false);
@@ -516,6 +522,10 @@ const Upload = ({
     // Notification permission must be requested synchronously from the modal's
     // confirmation gesture, before key resolution introduces an await.
     requestNotificationPermission();
+
+    // An expired firewall session is renewed first, the selection and the
+    // share settings wait for it.
+    if (!(await uploadSession.guard.ready())) return;
 
     // Resolve every mandatory key before creating a share or starting any
     // upload-side resource. Reverse-share and Team uploads are fail-closed:
@@ -1193,6 +1203,7 @@ const Upload = ({
   };
 
   const showCreateUploadModalCallback = (files: FileUpload[]) => {
+    if (uploadSession.blocked) return;
     if (!requestUploadAllowed) {
       toast.error(t("team.fileRequest.error.return"));
       return;
@@ -1560,7 +1571,9 @@ const Upload = ({
             <Button
               variant="light"
               leftSection={<TbCloudDownload size={16} />}
-              disabled={isUploading || hasPendingFinalization}
+              disabled={
+                isUploading || hasPendingFinalization || uploadSession.blocked
+              }
               onClick={() => setWebDavOpened(true)}
             >
               <FormattedMessage id="webdav.button.import" />
@@ -1568,7 +1581,11 @@ const Upload = ({
           )}
           <Button
             loading={isUploading}
-            disabled={files.length <= 0 || hasPendingFinalization}
+            disabled={
+              files.length <= 0 ||
+              hasPendingFinalization ||
+              uploadSession.blocked
+            }
             onClick={() => showCreateUploadModalCallback(files)}
           >
             <FormattedMessage id="common.button.share" />
@@ -1582,6 +1599,11 @@ const Upload = ({
         maxShareSize={effectiveMaxShareSize}
         existingFilesSize={files.reduce((sum, f) => sum + f.size, 0)}
       />
+      <UploadSessionNotice
+        state={uploadSession.state}
+        onConfirm={() => void uploadSession.guard.confirm()}
+        onReload={() => uploadSession.guard.abandon()}
+      />
       <Dropzone
         title={
           !autoOpenCreateUploadModal && files.length > 0
@@ -1591,7 +1613,9 @@ const Upload = ({
         maxShareSize={effectiveMaxShareSize}
         existingFilesSize={files.reduce((sum, f) => sum + f.size, 0)}
         onFilesChanged={handleDropzoneFilesChanged}
-        isUploading={isUploading || hasPendingFinalization}
+        isUploading={
+          isUploading || hasPendingFinalization || uploadSession.blocked
+        }
       />
       {/* Configured size gauge - visible after files are added, before sharing */}
       {files.length > 0 &&

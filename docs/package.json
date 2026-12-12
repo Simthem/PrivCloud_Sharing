@@ -1,7 +1,7 @@
 {
   "name": "pingvindocs",
   "license": "AGPL-3.0-only",
-  "version": "1.26.14",
+  "version": "1.26.15",
   "private": true,
   "scripts": {
     "docusaurus": "docusaurus",

@@ -24,7 +24,7 @@ const compiled = ts.transpileModule(
 
 function fixture({
   expired = false,
-  recheck = expired,
+  pageExpired = expired,
   uploading = false,
   downloading = false,
   claim = true,
@@ -33,6 +33,7 @@ function fixture({
   const windowHandlers = new Map();
   const visits = [];
   let claims = 0;
+  let pageChecks = 0;
   let cleanup;
   const location = {
     pathname: "/team/t1",
@@ -57,7 +58,10 @@ function fixture({
     },
     "safelineChallenge.util": {
       isSafeLineSessionExpired: () => expired,
-      recheckSafeLineSession: async () => recheck,
+      checkSafeLinePageSession: async () => {
+        pageChecks++;
+        return pageExpired;
+      },
       claimSafeLineReload: () => {
         claims++;
         return claim;
@@ -85,6 +89,9 @@ function fixture({
     visits,
     get claims() {
       return claims;
+    },
+    get pageChecks() {
+      return pageChecks;
     },
     unmount: () => cleanup(),
     start: (url, shallow = false) =>
@@ -125,10 +132,13 @@ describe("page changes after the firewall session expired", () => {
     assert.deepEqual(view.visits, [["reload"]]);
   });
 
-  test("a valid session keeps the client side navigation", async () => {
+  test("every page change asks the firewall and a valid session keeps the client side navigation", async () => {
     const view = fixture();
     view.start("/team/t1/folder/f1");
     await view.complete("/team/t1/folder/f1");
+    view.start("/upload");
+    await view.complete("/upload");
+    assert.equal(view.pageChecks, 2);
     assert.deepEqual(view.visits, []);
     assert.equal(view.claims, 0);
   });
@@ -148,6 +158,7 @@ describe("page changes after the firewall session expired", () => {
     view.start("/team/t1?tab=files", true);
     await view.complete("/team/t1?tab=files", true);
     assert.deepEqual(view.visits, []);
+    assert.equal(view.pageChecks, 0);
   });
 
   test("a refused reload claim keeps the page", async () => {
@@ -158,7 +169,7 @@ describe("page changes after the firewall session expired", () => {
   });
 
   test("an expiry found once the page changed reloads that page", async () => {
-    const view = fixture({ recheck: true });
+    const view = fixture({ pageExpired: true });
     view.start("/team/t1/folder/f1");
     await view.complete("/team/t1/folder/f1");
     assert.deepEqual(view.visits, [["reload"]]);

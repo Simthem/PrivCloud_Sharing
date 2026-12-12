@@ -2462,6 +2462,16 @@ export default {
   "safeline.notify.message-popup-blocked":
     "Your browser blocked the security check window because it opened while the PrivCloud tab was in the background. Click {link} to open it, the transfer will resume automatically. To avoid this step, allow pop-ups and redirects for {host}: click the blocked pop-up icon in the address bar (or the warning bar), then choose to always allow them.",
   "safeline.notify.link": "Resolve now",
+  "upload.session.verifying.title": "Security check in progress",
+  "upload.session.kept": "Your file selection is kept.",
+  "upload.session.expired.title": "Security check expired",
+  "upload.session.expired.message": "The anti-bot check expired while this page stayed open. Confirm to renew it, your file selection is kept.",
+  "upload.session.expired.confirm": "Confirm",
+  "upload.session.failed.title": "The check did not complete",
+  "upload.session.failed.message": "Try again. A small verification window opens and closes by itself, your file selection is kept.",
+  "upload.session.failed.popup-blocked": "Your browser blocked the verification window. Allow pop-ups for {host}, then try again.",
+  "upload.session.failed.retry": "Try again",
+  "upload.session.reload": "Reload the page (select the files again)",
   "safeline.os-notify.title": "PrivCloud: security check required",
   "safeline.os-notify.body":
     "Your transfer is waiting for a security check. Go back to the PrivCloud tab and click \"Resolve now\".",

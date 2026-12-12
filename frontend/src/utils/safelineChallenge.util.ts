@@ -9,12 +9,12 @@ let challengeInFlight: Promise<void> | null = null;
 let userChallengeInFlight: Promise<void> | null = null;
 let popupNeedsUserGesture = false;
 
-const SESSION_RECHECK_MS = 3 * 60_000;
+const PAGE_CHECK_REUSE_MS = 20_000;
 const RELOAD_MARK = "__sl_reload";
 const RELOAD_SPACING_MS = 10 * 60_000;
-let sessionCheckedAt = Date.now();
+let pageCheckedAt = 0;
 let sessionExpired = false;
-let recheckInFlight: Promise<boolean> | null = null;
+let pageCheckInFlight: Promise<boolean> | null = null;
 
 /** A challenge HTML page or a network failure cannot confirm an API session. */
 export type SafeLineSessionStatus = "valid" | "challenge" | "unavailable";
@@ -23,11 +23,9 @@ export async function probeSafeLineSession(
   checkPage = false,
 ): Promise<SafeLineSessionStatus> {
   const status = await requestSafeLineSession(checkPage);
-  if (status === "valid") noteSafeLineSessionValid();
-  if (status === "challenge") {
-    sessionCheckedAt = Date.now();
-    sessionExpired = true;
-  }
+  // The firewall lets most API routes through, so only the page request proves the session.
+  if (status === "valid" && checkPage) noteSafeLineSessionValid();
+  if (status === "challenge") sessionExpired = true;
   return status;
 }
 
@@ -89,9 +87,8 @@ async function requestSafeLineSession(
   }
 }
 
-/** Any API answer that went through the firewall proves its session. */
-export function noteSafeLineSessionValid(): void {
-  sessionCheckedAt = Date.now();
+function noteSafeLineSessionValid(): void {
+  pageCheckedAt = Date.now();
   sessionExpired = false;
 }
 
@@ -99,15 +96,44 @@ export function isSafeLineSessionExpired(): boolean {
   return sessionExpired;
 }
 
-/** Asks the firewall again only when nothing confirmed the session lately. */
-export function recheckSafeLineSession(): Promise<boolean> {
-  if (sessionExpired || Date.now() - sessionCheckedAt < SESSION_RECHECK_MS)
-    return Promise.resolve(sessionExpired);
-  recheckInFlight ??= probeSafeLineSession().then(() => {
-    recheckInFlight = null;
+async function requestPageSession(): Promise<boolean> {
+  const controller = new AbortController();
+  const timeout = scheduleUploadTimeout(() => controller.abort(), 10_000);
+  try {
+    // Caddy answers this address itself once the firewall has let it through.
+    const response = await fetch(`/?_sl=${Date.now()}`, {
+      credentials: "include",
+      cache: "no-store",
+      mode: "same-origin",
+      signal: controller.signal,
+    });
+    await response.arrayBuffer();
+    return (
+      response.status === 468 ||
+      ([401, 403].includes(response.status) &&
+        (response.headers.get("content-type") || "")
+          .toLowerCase()
+          .includes("text/html"))
+    );
+  } catch {
+    return false;
+  } finally {
+    timeout();
+  }
+}
+
+/** Asks the firewall whether its session still covers the pages. */
+export function checkSafeLinePageSession(): Promise<boolean> {
+  if (sessionExpired) return Promise.resolve(true);
+  if (Date.now() - pageCheckedAt < PAGE_CHECK_REUSE_MS)
+    return Promise.resolve(false);
+  pageCheckInFlight ??= requestPageSession().then((expired) => {
+    pageCheckInFlight = null;
+    if (expired) sessionExpired = true;
+    else pageCheckedAt = Date.now();
     return sessionExpired;
   });
-  return recheckInFlight;
+  return pageCheckInFlight;
 }
 
 /** One document reload per window, in case reloading cannot clear it. */

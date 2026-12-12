@@ -1,3 +1,28 @@
+## [1.26.15](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.26.14...v1.26.15) (2026-12-12)
+
+### Features
+
+- The upload page keeps an open selection when the SafeLine session expires.
+  The page checks the session when it comes back to the foreground, every
+  two minutes and before each share. With nothing selected and no field
+  being filled in, it reloads itself. With files selected, the session is
+  first renewed in the background, and if the firewall asks for the user, a
+  notice above the drop zone locks the selection and the share button until
+  one click on Confirm opens the verification window, which closes itself.
+  The files and the share settings are kept, and reloading the page stays
+  available as a fallback.
+
+### Bug Fixes
+
+- Once the SafeLine session has expired, a page change now reloads the page.
+  SafeLine lets most API routes through without its session, so the team
+  notification polling kept answering in the background and the check never
+  reached the firewall. Each page change now asks the firewall through
+  `/?_sl=`, which Caddy answers itself once the request is admitted, and
+  reloads the page on a challenge. API answers no longer count as proof of
+  the session, a fresh answer is reused for 20 seconds, and the reload still
+  waits for running transfers and comes at most once every 10 minutes.
+
 ## [1.26.14](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.26.13...v1.26.14) (2026-12-11)
 
 ### Features

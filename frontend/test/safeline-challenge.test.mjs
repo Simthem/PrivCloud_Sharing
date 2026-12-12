@@ -9,9 +9,8 @@ import {
   completeSafeLineChallenge,
   prepareSafeLineRetry,
   handleSafeLineChallengeWindow,
-  noteSafeLineSessionValid,
   isSafeLineSessionExpired,
-  recheckSafeLineSession,
+  checkSafeLinePageSession,
   claimSafeLineReload,
 } from "../src/utils/safelineChallenge.util.ts";
 
@@ -449,11 +448,18 @@ function withClock(offset, run) {
   });
 }
 
-test("the firewall session state follows probes, challenges and API answers", async () => {
+async function confirmPageSession(f) {
+  f.setOffline(false);
+  f.setValid(true);
+  assert.equal(await probeSafeLineSession(true), "valid");
+}
+
+test("only a page check proves the firewall session and any challenge voids it", async () => {
   const f = browserFixture();
   try {
-    noteSafeLineSessionValid();
+    await confirmPageSession(f);
     assert.equal(isSafeLineSessionExpired(), false);
+    f.setValid(false);
     assert.equal(await probeSafeLineSession(), "challenge");
     assert.equal(isSafeLineSessionExpired(), true);
     f.setOffline(true);
@@ -462,6 +468,8 @@ test("the firewall session state follows probes, challenges and API answers", as
     f.setOffline(false);
     f.setValid(true);
     assert.equal(await probeSafeLineSession(), "valid");
+    assert.equal(isSafeLineSessionExpired(), true);
+    assert.equal(await probeSafeLineSession(true), "valid");
     assert.equal(isSafeLineSessionExpired(), false);
     const challenge = completeSafeLineChallenge();
     assert.equal(isSafeLineSessionExpired(), true);
@@ -469,32 +477,88 @@ test("the firewall session state follows probes, challenges and API answers", as
     await challenge;
     assert.equal(isSafeLineSessionExpired(), false);
   } finally {
-    noteSafeLineSessionValid();
+    await confirmPageSession(f);
     f.restore();
   }
 });
 
-test("a recent confirmation skips the probe and an old one asks the firewall once", async () => {
+test("a page change asks the firewall through the Caddy keepalive", async () => {
   const f = browserFixture();
+  const fixtureFetch = globalThis.fetch;
+  const asked = [];
+  let reply = { status: 204, type: "" };
   let elapsed = 0;
   try {
     await withClock(
       () => elapsed,
       async () => {
-        noteSafeLineSessionValid();
-        assert.equal(await recheckSafeLineSession(), false);
-        assert.equal(f.counts().drained, 0);
-        elapsed = 4 * 60_000;
-        const first = recheckSafeLineSession();
-        assert.equal(recheckSafeLineSession(), first);
-        assert.equal(await first, true);
-        assert.equal(f.counts().drained, 1);
-        assert.equal(await recheckSafeLineSession(), true);
-        assert.equal(f.counts().drained, 1);
+        await confirmPageSession(f);
+        globalThis.fetch = async (url, options) => {
+          asked.push(url);
+          assert.equal(options.credentials, "include");
+          assert.equal(options.cache, "no-store");
+          if (reply.status === 0) throw new Error("offline");
+          return {
+            ok: reply.status < 300,
+            status: reply.status,
+            headers: { get: () => reply.type },
+            arrayBuffer: async () => new ArrayBuffer(0),
+          };
+        };
+        assert.equal(await checkSafeLinePageSession(), false);
+        assert.equal(asked.length, 0);
+
+        elapsed = 30_000;
+        const first = checkSafeLinePageSession();
+        assert.equal(checkSafeLinePageSession(), first);
+        assert.equal(await first, false);
+        assert.equal(asked.length, 1);
+        assert.match(asked[0], /^\/\?_sl=\d+$/);
+
+        elapsed = 45_000;
+        assert.equal(await checkSafeLinePageSession(), false);
+        assert.equal(asked.length, 1);
+
+        for (const [at, next] of [
+          [60_000, { status: 401, type: "application/json" }],
+          [90_000, { status: 0, type: "" }],
+          [120_000, { status: 503, type: "text/html" }],
+        ]) {
+          elapsed = at;
+          reply = next;
+          assert.equal(await checkSafeLinePageSession(), false);
+          assert.equal(isSafeLineSessionExpired(), false);
+        }
+        assert.equal(asked.length, 4);
+
+        for (const [at, next] of [
+          [150_000, { status: 468, type: "text/html" }],
+          [180_000, { status: 403, type: "text/html; charset=utf-8" }],
+        ]) {
+          globalThis.fetch = fixtureFetch;
+          await confirmPageSession(f);
+          globalThis.fetch = async (url, options) => {
+            asked.push(url);
+            assert.equal(options.mode, "same-origin");
+            return {
+              ok: false,
+              status: next.status,
+              headers: { get: () => next.type },
+              arrayBuffer: async () => new ArrayBuffer(0),
+            };
+          };
+          elapsed = at;
+          assert.equal(await checkSafeLinePageSession(), true);
+          assert.equal(isSafeLineSessionExpired(), true);
+          const count = asked.length;
+          assert.equal(await checkSafeLinePageSession(), true);
+          assert.equal(asked.length, count);
+        }
       },
     );
   } finally {
-    noteSafeLineSessionValid();
+    globalThis.fetch = fixtureFetch;
+    await confirmPageSession(f);
     f.restore();
   }
 });
