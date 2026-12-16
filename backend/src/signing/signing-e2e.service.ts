@@ -1,5 +1,4 @@
 import { assertSigningResultContent } from "src/file/content-scheme.util";
-import { takeWriteLock } from "src/prisma/write-lock.util";
 import {
   BadRequestException,
   ConflictException,
@@ -28,6 +27,7 @@ const MAX_DIGEST_SEALS = 3;
 @Injectable()
 export class SigningE2EService {
   private readonly logger = new Logger(SigningE2EService.name);
+  private readonly finalizing = new Set<string>();
 
   constructor(
     private prisma: PrismaService,
@@ -208,26 +208,11 @@ export class SigningE2EService {
       );
     }
 
-    // One finalization at a time: the stored file, its evidence and the
-    // status always describe the same document.
-    await this.prisma.$transaction(
-      async (tx) => {
-        await takeWriteLock(tx);
-        const current = await tx.signatureDocument.findUnique({
-          where: { id: documentId },
-          select: { status: true },
-        });
-        if (current?.status !== "AWAITING_FINALIZATION") {
-          throw new ConflictException("This document is already finalized");
-        }
-        await this.finalizeLocked(
-          documentId,
-          doc.fileName,
-          encryptedPdfBuffer,
-          finalDocumentHash,
-        );
-      },
-      { timeout: 120_000 },
+    await this.finalizeOnce(
+      documentId,
+      doc.fileName,
+      encryptedPdfBuffer,
+      finalDocumentHash,
     );
 
     await this.createAuditEvent(documentId, "COMPLETED", "client-e2e");
@@ -310,7 +295,41 @@ export class SigningE2EService {
     return { status: "COMPLETED" };
   }
 
-  private async finalizeLocked(
+  /**
+   * One finalization at a time: the stored file, its evidence and the status
+   * always describe the same document. No transaction spans it, the audit
+   * events open their own and SQLite has a single connection.
+   */
+  private async finalizeOnce(
+    documentId: string,
+    fileName: string,
+    encryptedPdfBuffer: Buffer,
+    finalDocumentHash: string,
+  ) {
+    if (this.finalizing.has(documentId)) {
+      throw new ConflictException("This document is already being finalized");
+    }
+    this.finalizing.add(documentId);
+    try {
+      const current = await this.prisma.signatureDocument.findUnique({
+        where: { id: documentId },
+        select: { status: true },
+      });
+      if (current?.status !== "AWAITING_FINALIZATION") {
+        throw new ConflictException("This document is already finalized");
+      }
+      await this.storeFinalDocument(
+        documentId,
+        fileName,
+        encryptedPdfBuffer,
+        finalDocumentHash,
+      );
+    } finally {
+      this.finalizing.delete(documentId);
+    }
+  }
+
+  private async storeFinalDocument(
     documentId: string,
     fileName: string,
     encryptedPdfBuffer: Buffer,
@@ -336,10 +355,14 @@ export class SigningE2EService {
       encryptedPdfBuffer,
       finalDocumentHash,
     );
-    await this.prisma.signatureDocument.update({
-      where: { id: documentId },
+    // A request cancelled meanwhile stays cancelled.
+    const completed = await this.prisma.signatureDocument.updateMany({
+      where: { id: documentId, status: "AWAITING_FINALIZATION" },
       data: { status: "COMPLETED", signedFileKey: signedKey },
     });
+    if (completed.count !== 1) {
+      throw new ConflictException("This document can no longer be finalized");
+    }
   }
 
   /**

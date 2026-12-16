@@ -73,8 +73,9 @@ testCase(
             teamId: "team-1",
             recipients,
           }),
-          update: async ({ data }: { data: { status: string } }) => {
+          updateMany: async ({ data }: { data: { status: string } }) => {
             completed = data.status === "COMPLETED";
+            return { count: 1 };
           },
           findUnique: async () => ({ status: "AWAITING_FINALIZATION" }),
         },

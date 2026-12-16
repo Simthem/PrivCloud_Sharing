@@ -39,6 +39,17 @@ ignore:
           are installed but never loaded, so no startup message is built.
         expires: "2027-01-07T00:00:00.000Z"
 
+  # MEDIUM: axios data: URL size check bypass (CVE-2026-151520), no fixed release.
+  SNYK-JS-AXIOS-24427179:
+    - "* > axios@1.22.0":
+        reason: >
+          Only the Fetch adapter used with a finite maxContentLength is affected.
+          The frontend never sets maxContentLength and never selects the Fetch
+          adapter: browsers use XHR and server rendering uses the Node HTTP
+          adapter. frontend/test/dependency-security.test.mjs fails if either
+          one appears in frontend/src.
+        expires: "2027-01-16T00:00:00.000Z"
+
   SNYK-JS-HIGHLIGHTJS-22744612:
     - "* > highlight.js@11.12.0":
         reason: >

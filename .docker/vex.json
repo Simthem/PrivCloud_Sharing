@@ -3,8 +3,8 @@
   "@id": "https://github.com/Simthem/PrivCloud_Sharing/vex/2026-07-21",
   "author": "simthem <privcloud-sharing maintainer>",
   "role": "maintainer",
-  "timestamp": "2026-12-11T00:00:00+01:00",
-  "version": 12,
+  "timestamp": "2026-12-16T00:00:00+01:00",
+  "version": 13,
   "tooling": "manual review",
   "statements": [
     {
@@ -244,20 +244,6 @@
     },
     {
       "vulnerability": {
-        "name": "CVE-2026-97050",
-        "description": "Go encoding/json/v2 builds unused error values for crafted input"
-      },
-      "products": [
-        {
-          "@id": "pkg:golang/stdlib@v1.26.12"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_present",
-      "impact_statement": "In Go 1.26 the flaw affects only encoding/json/v2, which is compiled only under GOEXPERIMENT=jsonv2. Caddy and runtime-init are built without it, encoding/json keeps its original decoder, and the Docker build fails if encoding/json/v2 is ever linked."
-    },
-    {
-      "vulnerability": {
         "name": "CVE-2026-115456",
         "description": "libstdc++ std::from_chars out-of-bounds read on a string that is not null-terminated"
       },
@@ -328,6 +314,20 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "This edition stores its data in SQLite through @prisma/adapter-better-sqlite3, in the backend and in the seed. @prisma/adapter-pg and pg-protocol are installed but never loaded, so no PostgreSQL startup message is ever built. Reassess by 2027-01-07, when a fixed pg-protocol ships, or when the edition starts to connect to PostgreSQL."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-151520",
+        "description": "axios Fetch adapter skips the maxContentLength check for some data: URLs"
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/axios@1.22.0"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Only the Fetch adapter used with a finite maxContentLength is affected. The frontend sets no maxContentLength and never selects the Fetch adapter: browsers use XHR and server rendering uses the Node HTTP adapter. A frontend test fails if either one appears. Reassess by 2027-01-16 or when a fixed axios ships."
     }
   ]
 }

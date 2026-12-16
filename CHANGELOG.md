@@ -1,3 +1,30 @@
+## [1.26.16](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.26.15...v1.26.16) (2026-12-16)
+
+### Security
+
+- Caddy and runtime-init are built with Go 1.27.5 (CVE-2026-97050,
+  `encoding/json`). Go 1.27 runs `encoding/json` on its v2 decoder, so the
+  build check that refused `encoding/json/v2` and the matching VEX entry are
+  removed.
+- No release of axios fixes CVE-2026-151520 (SNYK-JS-AXIOS-24427179) yet. It
+  only affects the Fetch adapter used with `maxContentLength`, and the
+  frontend uses neither. A test keeps it that way, and the exception expires
+  on 2027-01-16.
+- NestJS is raised to 11.2.12, nodemailer to 10.6.5 and brace-expansion to
+  5.0.13, in the application, the documentation and the npm bundled in the
+  images (GHSA-c8fr-c7pf-58pf, GHSA-jgpx-8x6j-fcpf, GHSA-w5r8-mmxv-957g,
+  GHSA-qmf5-h269-h7pm, GHSA-6jwq-xf8q-xcwh).
+- semver is raised to 7.8.6 and 6.3.2 in every lockfile (CVE-2026-137201,
+  GHSA-rfgr-cjwv-66j6), a denial of service when parsing crafted ranges.
+
+### Bug Fixes
+
+- Finalizing an end-to-end encrypted signature request no longer blocks the
+  SQLite database. The final document was stored inside a transaction that
+  opened a second one for the audit trail, and both waited for each other.
+  Two simultaneous finalizations store the document once, and a request
+  cancelled meanwhile stays cancelled.
+
 ## [1.26.15](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.26.14...v1.26.15) (2026-12-12)
 
 ### Features

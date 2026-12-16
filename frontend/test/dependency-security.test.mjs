@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 
@@ -189,4 +189,20 @@ test("the Mantine SSR style parser only reaches fixed domutils copies", () => {
   );
   assert.ok(copies.length > 0);
   for (const [, entry] of copies) assertFixedVersion(entry.version, "4.1.0");
+});
+
+test("no request reaches the Axios data: URL size check of CVE-2026-151520", () => {
+  const source = new URL("../src/", import.meta.url);
+  const files = readdirSync(source, { recursive: true }).filter((file) =>
+    /\.[cm]?[jt]sx?$/.test(file),
+  );
+  assert.ok(files.length > 0);
+  for (const file of files) {
+    const code = readFileSync(new URL(file, source), "utf8");
+    assert.doesNotMatch(
+      code,
+      /maxContentLength|adapter\s*[:=]\s*\[?\s*["']fetch["']/,
+      file,
+    );
+  }
 });

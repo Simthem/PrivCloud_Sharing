@@ -1,7 +1,7 @@
 {
   "name": "privcloud-sharing-backend",
   "license": "AGPL-3.0-only",
-  "version": "1.26.15",
+  "version": "1.26.16",
   "scripts": {
     "build": "nest build",
     "postinstall": "node ../scripts/patch-picomatch.cjs && if [ -f prisma/schema.prisma ]; then prisma generate; fi",
@@ -17,18 +17,19 @@
     "test:team-file-requests": "NODE_PATH=. node -r ts-node/register test/team-file-request.integration.ts",
     "test:contractors": "NODE_PATH=. node -r ts-node/register test/contractor-sqlite.integration.ts",
     "test:sign-in-races": "NODE_PATH=. node -r ts-node/register test/sign-in-attempt-races.sqlite.integration.ts",
-    "test:email-change": "NODE_PATH=. node -r ts-node/register test/email-change.sqlite.integration.ts"
+    "test:email-change": "NODE_PATH=. node -r ts-node/register test/email-change.sqlite.integration.ts",
+    "test:signing-finalization": "NODE_PATH=. node -r ts-node/register test/signing-finalization.sqlite.integration.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.787.0",
     "@aws-sdk/s3-request-presigner": "3.1035.0",
     "@keyv/redis": "^4.4.0",
     "@nestjs/cache-manager": "^3.1.0",
-    "@nestjs/common": "^11.0.17",
-    "@nestjs/core": "^11.1.18",
+    "@nestjs/common": "^11.2.10",
+    "@nestjs/core": "^11.2.10",
     "@nestjs/jwt": "^11.0.0",
     "@nestjs/passport": "^11.0.5",
-    "@nestjs/platform-express": "^11.0.17",
+    "@nestjs/platform-express": "^11.2.10",
     "@nestjs/schedule": "^6.1.1",
     "@nestjs/swagger": "^11.4.5",
     "@nestjs/throttler": "^6.8.0",
@@ -61,7 +62,7 @@
     "mime-types": "^3.0.1",
     "moment": "^2.31.0",
     "nanoid": "^5.1.16",
-    "nodemailer": "10.4.1",
+    "nodemailer": "10.6.5",
     "otplib": "^13.0.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
@@ -152,7 +153,7 @@
     "follow-redirects": ">=1.16.2",
     "js-yaml": "5.4.2",
     "picomatch": "4.0.7",
-    "brace-expansion": "5.0.12",
+    "brace-expansion": "5.0.13",
     "valibot": "1.4.2",
     "path-to-regexp": ">=8.4.0",
     "defu": ">=6.1.5",
@@ -166,7 +167,6 @@
   },
   "allowScripts": {
     "argon2@0.41.1": true,
-    "@nestjs/core@11.1.19": true,
     "@scarf/scarf@1.4.0": true,
     "better-sqlite3@12.11.1": true,
     "prisma@7.9.1": true,

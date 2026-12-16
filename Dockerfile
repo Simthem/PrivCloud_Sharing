@@ -28,6 +28,7 @@ ARG NODE_BUILDER_SHA256=aabf5dbaee701c5b708874efaaabd1aa07c15d191f1458e20be8bc26
 # + CVE-2026-97054 (net/http, MaxBytesReader), corrigé par Go 1.26.11.
 # + CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049 et
 # + CVE-2026-97053 (net/http, http2, mime), corrigés par Go 1.26.12.
+# + CVE-2026-97050 (HIGH, encoding/json), corrigé par Go 1.27.5.
 # Caddy 2.11.3 requis pour fixer CVE-2026-30851 (HIGH), CVE-2026-30852 (MEDIUM),
 # CVE-2026-45135 (HIGH - FastCGI splitPos), CVE-2026-45692 (MEDIUM - Admin /config bypass),
 # GHSA-gx7w-56w6-g48x (MEDIUM - PKI path matching bypass).
@@ -41,16 +42,16 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates curl git && \
     GO_ARCH="${TARGETARCH:-amd64}" && \
     case "$GO_ARCH" in \
-      amd64) GO_SHA256=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f ;; \
-      arm64) GO_SHA256=f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428 ;; \
+      amd64) GO_SHA256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 ;; \
+      arm64) GO_SHA256=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb ;; \
       *) echo "Unsupported architecture: $GO_ARCH" >&2 && exit 1 ;; \
     esac && \
     curl -fsSL --retry 2 --retry-all-errors --connect-timeout 20 \
-      "https://go.dev/dl/go1.26.12.linux-$GO_ARCH.tar.gz" -o /tmp/go.tar.gz && \
+      "https://go.dev/dl/go1.27.5.linux-$GO_ARCH.tar.gz" -o /tmp/go.tar.gz && \
     echo "$GO_SHA256  /tmp/go.tar.gz" | sha256sum -c - && \
     tar -C /usr/local -xzf /tmp/go.tar.gz && \
     rm -f /tmp/go.tar.gz && \
-    test "$(go version)" = "go version go1.26.12 linux/$GO_ARCH" && \
+    test "$(go version)" = "go version go1.27.5 linux/$GO_ARCH" && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 FROM go-toolchain AS caddy-builder
@@ -105,7 +106,6 @@ RUN test "$(grep -Fc '[]interpreter.Interpretable{reqAttr}' modules/caddyhttp/ce
 # CVE-2026-40898 (CVSS 6.9, MEDIUM) : github.com/quic-go/quic-go/http3@v0.59.1
 # CVE-2026-114437, CVE-2026-118681 : github.com/go-chi/chi/v5 middleware trust/origin validation issues < 5.5.0.
 # CVE-2026-122132 : no fixed chi release yet. RedirectSlashes is not linked and the build fails if it ever is.
-# CVE-2026-97050 : Go 1.26 only compiles encoding/json/v2 under GOEXPERIMENT=jsonv2. The build fails if it is ever linked.
 # SNYK-GOLANG-GOOPENTELEMETRYIO* (HIGH x4) : go.opentelemetry.io/otel < 1.43.0
 # CVE-2026-128085 (MEDIUM) : go.opentelemetry.io/otel{/sdk,/sdk/log,/trace} < 1.47.0 (attribute truncation bypass)
 # SNYK-GOLANG-GITHUBCOMYUINGOLDMARKRENDERERHTML-15838406 (MEDIUM) : goldmark XSS < 1.7.17
@@ -233,7 +233,7 @@ RUN GRPC_GATEWAY_MUX="$(go env GOMODCACHE)/github.com/grpc-ecosystem/grpc-gatewa
 
 # Compiler Caddy (binaire statique, stripped, sans symboles de debug)
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /usr/bin/caddy ./cmd/caddy \
-    && go version -m /usr/bin/caddy | head -n 1 | grep -F 'go1.26.12' \
+    && go version -m /usr/bin/caddy | head -n 1 | grep -F 'go1.27.5' \
     && go version -m /usr/bin/caddy | grep -Eq '=>[[:space:]]+golang[.]org/x/net[[:space:]]+v0[.]64[.]0' \
     && go version -m /usr/bin/caddy | grep -Eq \
         'dep[[:space:]]+google[.]golang[.]org/grpc[[:space:]]+v1[.]83[.]2' \
@@ -246,7 +246,6 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /usr/bin/caddy ./cmd/ca
     && go version -m /usr/bin/caddy | grep -Eq \
         'dep[[:space:]]+github[.]com/klauspost/compress[[:space:]]+v1[.]20[.]3' \
     && ! grep -q 'go-chi/chi/v5/middleware[.]RedirectSlashes' /usr/bin/caddy \
-    && ! grep -q 'encoding/json/v2[.]' /usr/bin/caddy \
     && go clean -cache -modcache
 
 # ---------------------------
@@ -258,8 +257,7 @@ FROM go-toolchain AS runtime-init-builder
 WORKDIR /src
 COPY scripts/docker/runtime-init.go .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /runtime-init ./runtime-init.go \
-    && go version -m /runtime-init | head -n 1 | grep -F 'go1.26.12' \
-    && ! grep -q 'encoding/json/v2[.]' /runtime-init
+    && go version -m /runtime-init | head -n 1 | grep -F 'go1.27.5'
 
 # ---------------------------
 # Stage 0c: Reuse the verified OpenSSL 3.5.9 LTS release
@@ -378,17 +376,17 @@ RUN apt-get update && \
     tar xzf /tmp/picomatch.tgz -C "$PICO_DIR" --strip-components=1 && \
     # CVE-2026-33750 / CVE-2026-45149 + GHSA-3jxr-9vmj-r5cp +
     # CVE-2026-14257 / GHSA-mh99-v99m-4gvg:
-    # npm -> minimatch -> brace-expansion < 5.0.12.
-    BRACE_URL=https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.12.tgz && \
+    # npm -> minimatch -> brace-expansion < 5.0.13.
+    BRACE_URL=https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.13.tgz && \
     curl -fsSL "$BRACE_URL" -o /tmp/brace-expansion.tgz && \
-    echo '628bd0debce168b308ac38cd0cc90d4b4d6d79af77aa11211b9c72f1febe47497e770dca8bee6c0a822823de368ae2d94c75a881692d830543854d3d88d12299  /tmp/brace-expansion.tgz' | sha512sum -c - && \
+    echo '561ddd9856dce3065ea31eccf48ff42fd19f15df374aee3ec82724fce17d1a2fcffdd0079f4453ed7e0af51ee030d3210dc9370ef851e905ec9d07638e0c0dbd  /tmp/brace-expansion.tgz' | sha512sum -c - && \
     find /usr/local/lib/node_modules/npm -path '*/node_modules/brace-expansion' -type d -prune -exec rm -rf {} + && \
     BRACE_DIR=/usr/local/lib/node_modules/npm/node_modules/brace-expansion && \
     mkdir -p "$BRACE_DIR" && \
     tar xzf /tmp/brace-expansion.tgz -C "$BRACE_DIR" --strip-components=1 && \
-    node -e "const fs=require('fs'); const lock='/usr/local/lib/node_modules/npm/package-lock.json'; if (fs.existsSync(lock)) { const data=JSON.parse(fs.readFileSync(lock,'utf8')); const patch=(pkg)=>{ if (!pkg) return; pkg.version='5.0.12'; pkg.resolved='https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.12.tgz'; pkg.integrity='sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ=='; }; if (data.packages) for (const [name,pkg] of Object.entries(data.packages)) if (name.endsWith('node_modules/brace-expansion')) patch(pkg); if (data.dependencies && data.dependencies['brace-expansion']) patch(data.dependencies['brace-expansion']); fs.writeFileSync(lock, JSON.stringify(data,null,2)+'\n'); }" && \
+    node -e "const fs=require('fs'); const lock='/usr/local/lib/node_modules/npm/package-lock.json'; if (fs.existsSync(lock)) { const data=JSON.parse(fs.readFileSync(lock,'utf8')); const patch=(pkg)=>{ if (!pkg) return; pkg.version='5.0.13'; pkg.resolved='https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.13.tgz'; pkg.integrity='sha512-Vh3dmFbc4wZeox7M9I/0L9GfFd83Su4+yCck/OF9Gi/P/dAHn0RT7X4K9R7gMNMhDck3DvhR6QXsnQdjjgwNvQ=='; }; if (data.packages) for (const [name,pkg] of Object.entries(data.packages)) if (name.endsWith('node_modules/brace-expansion')) patch(pkg); if (data.dependencies && data.dependencies['brace-expansion']) patch(data.dependencies['brace-expansion']); fs.writeFileSync(lock, JSON.stringify(data,null,2)+'\n'); }" && \
     find /usr/local/lib/node_modules/npm -path '*/node_modules/brace-expansion/package.json' \
-      -exec node -e "const fs=require('fs'); const p=process.argv[1]; const v=JSON.parse(fs.readFileSync(p,'utf8')).version; if (v !== '5.0.12') { console.error(p + ': ' + v); process.exit(1); }" {} \;
+      -exec node -e "const fs=require('fs'); const p=process.argv[1]; const v=JSON.parse(fs.readFileSync(p,'utf8')).version; if (v !== '5.0.13') { console.error(p + ': ' + v); process.exit(1); }" {} \;
 
 COPY scripts/patch-picomatch.cjs /usr/local/lib/privcloud/patch-picomatch.cjs
 RUN cd /usr/local/lib/node_modules/npm/node_modules/tinyglobby && \
