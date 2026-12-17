@@ -11,6 +11,7 @@ type DossierText = {
   file: string;
   level: (reinforced: boolean) => string;
   contentHash: string;
+  browserRendered: string;
   finalHash: string;
   finalizedAt: string;
   signersSection: string;
@@ -27,6 +28,7 @@ type DossierText = {
   webauthnVerified: string;
   transactionBound: string;
   sourceHash: string;
+  encryptedSourceHash: string;
   consentHash: string;
   intentHash: string;
   forensicHash: string;
@@ -56,6 +58,8 @@ const french: DossierText = {
     `Niveau de preuve: ${reinforced ? "Renforcé - compte vérifié + passkey" : "Standard - code e-mail + consentement"}`,
   contentHash:
     "Empreinte du contenu signé (avant page de preuve et scellement)",
+  browserRendered:
+    "Demande chiffrée de bout en bout: les pages finales et l'empreinte du contenu signé sont produites par le navigateur du demandeur. PrivCloud n'a pas accès au contenu et n'a pas vérifié cette empreinte",
   finalHash:
     "Empreinte du fichier PDF final: figure dans l'attestation de preuve, un fichier ne pouvant contenir sa propre empreinte",
   finalizedAt: "Date de finalisation",
@@ -77,6 +81,7 @@ const french: DossierText = {
   webauthnVerified: "Vérification locale WebAuthn: oui",
   transactionBound: "Transaction liée au document: vérifiée",
   sourceHash: "Empreinte du document source approuvé",
+  encryptedSourceHash: "Empreinte du fichier source chiffré",
   consentHash: "Empreinte du texte de consentement",
   intentHash: "Empreinte du manifeste de transaction",
   forensicHash: "Empreinte du dossier probatoire",
@@ -149,6 +154,8 @@ const english: DossierText = {
   level: (reinforced: boolean) =>
     `Evidence level: ${reinforced ? "Reinforced - verified account + passkey" : "Standard - e-mail code + consent"}`,
   contentHash: "Hash of the signed content (before evidence page and sealing)",
+  browserRendered:
+    "End-to-end encrypted request: the final pages and the hash of the signed content are produced by the requester's browser. PrivCloud has no access to the content and has not verified this hash",
   finalHash:
     "Hash of the final PDF file: given in the evidence attestation, as a file cannot contain its own hash",
   finalizedAt: "Finalization date",
@@ -170,6 +177,7 @@ const english: DossierText = {
   webauthnVerified: "Local WebAuthn user verification: yes",
   transactionBound: "Transaction bound to the document: verified",
   sourceHash: "Hash of the approved source document",
+  encryptedSourceHash: "Hash of the encrypted source file",
   consentHash: "Hash of the consent text",
   intentHash: "Hash of the transaction manifest",
   forensicHash: "Hash of the forensic dossier",

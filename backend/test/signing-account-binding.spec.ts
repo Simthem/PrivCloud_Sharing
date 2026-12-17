@@ -19,16 +19,20 @@ type Account = {
   emailVerifiedAt: Date | null;
   emailVerificationSource: string | null;
   ldapDN: string | null;
-  oAuthUsers: { provider: string }[];
+  oAuthUsers: { verifiedEmail: string | null }[];
 };
 
-const account = (id: string, email: string, provider?: string): Account => ({
+const account = (
+  id: string,
+  email: string,
+  vouched?: string | null,
+): Account => ({
   id,
   email,
   emailVerifiedAt: null,
   emailVerificationSource: null,
   ldapDN: null,
-  oAuthUsers: provider ? [{ provider }] : [],
+  oAuthUsers: vouched === undefined ? [] : [{ verifiedEmail: vouched }],
 });
 
 function signingService(prisma: Record<string, unknown>, mails?: string[][]) {
@@ -78,7 +82,11 @@ function lookup(
           .map((link) => ({
             userId: link.userId,
             verifiedEmail: link.verifiedEmail,
-            user: account(link.userId, `${link.userId}@primary.test`, "github"),
+            user: account(
+              link.userId,
+              `${link.userId}@primary.test`,
+              link.verifiedEmail,
+            ),
           }));
       },
     },
@@ -93,7 +101,7 @@ function lookup(
 
 testCase("the account's own address binds as before", async () => {
   const { asked, eligible } = lookup(
-    [account("u1", "Owner@Example.test", "google")],
+    [account("u1", "Owner@Example.test", "owner@example.test")],
     [],
   );
   assert.equal(await eligible("owner@example.test"), true);
@@ -108,6 +116,86 @@ testCase(
       [{ userId: "u2", verifiedEmail: "work@entra.example" }],
     );
     assert.equal(await eligible("Work@Entra.example"), true);
+  },
+);
+
+testCase("an address the account never proved binds nothing", async () => {
+  const unproven = [
+    account("u1", "victim@example.test"),
+    // A provider that vouches for no address, or for another one.
+    account("u1", "victim@example.test", null),
+    account("u1", "victim@example.test", "attacker@example.test"),
+    // Marked verified without a mail, as without SMTP.
+    {
+      ...account("u1", "victim@example.test"),
+      emailVerifiedAt: new Date(),
+    },
+  ];
+  for (const owner of unproven) {
+    const { eligible } = lookup([owner], []);
+    assert.equal(await eligible("victim@example.test"), false);
+  }
+  const { eligible } = lookup(
+    [
+      {
+        ...account("u1", "victim@example.test"),
+        emailVerifiedAt: new Date(),
+        emailVerificationSource: "EMAIL_LINK",
+      },
+    ],
+    [],
+  );
+  assert.equal(await eligible("Victim@Example.test"), true);
+});
+
+testCase(
+  "a standard request leaves an unproven account out of its recipients",
+  async () => {
+    const boundTo = async (owner: Account) => {
+      let created: { userId: string | null }[] = [];
+      const stop = new Error("stop after the write");
+      const service = signingService({
+        share: {
+          findFirst: async () => ({
+            id: "s1",
+            teamFolderId: null,
+            files: [{ id: "f1", name: "contract.pdf" }],
+          }),
+        },
+        user: { findMany: async () => [owner] },
+        oAuthUser: { findMany: async () => [] },
+        signatureDocument: {
+          create: async (args: {
+            data: { recipients: { create: { userId: string | null }[] } };
+          }) => {
+            created = args.data.recipients.create;
+            throw stop;
+          },
+        },
+      });
+      await assert.rejects(
+        service.createSignatureRequest(
+          {
+            shareId: "s1",
+            fileId: "f1",
+            recipients: [{ email: "Signer@example.test", name: "Signer" }],
+          } as never,
+          { id: "u9" } as never,
+        ),
+        stop,
+      );
+      return created.map(({ userId }) => userId);
+    };
+    const owner = account("u1", "signer@example.test");
+    assert.deepEqual(await boundTo(owner), [null]);
+    assert.deepEqual(
+      await boundTo({
+        ...owner,
+        emailVerifiedAt: new Date(),
+        emailVerificationSource: "EMAIL_LINK",
+      }),
+      ["u1"],
+    );
   },
 );
 

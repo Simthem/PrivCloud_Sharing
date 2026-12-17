@@ -2,10 +2,11 @@ import { verifiedEmailFold } from "src/config/account-secrets";
 import type { PrismaService } from "src/prisma/prisma.service";
 
 export type SigningIdentityAccount = {
+  email: string;
   emailVerifiedAt: Date | null;
   emailVerificationSource: string | null;
   ldapDN: string | null;
-  oAuthUsers?: { provider: string }[];
+  oAuthUsers?: { verifiedEmail: string | null }[];
 };
 
 export type SigningIdentityProof = {
@@ -19,18 +20,27 @@ export type SigningIdentityProof = {
 
 /**
  * Resolve the account-level identity proof PrivCloud can honestly evidence
- * without claiming a state-issued or qualified civil identity.
+ * without claiming a state-issued or qualified civil identity. The proof is
+ * about one address: an account that only carries it proves nothing.
  */
 export function resolveSigningIdentityProof(
   user: SigningIdentityAccount,
+  address: string,
   now = new Date(),
 ): SigningIdentityProof | null {
-  if (user.ldapDN) {
+  const wanted = address.trim().toLowerCase();
+  const ownAddress = user.email.toLowerCase() === wanted;
+  if (ownAddress && user.ldapDN) {
     return { method: "LDAP_ACCOUNT", verifiedAt: now };
   }
-  if (user.oAuthUsers?.length) {
+  if (
+    user.oAuthUsers?.some(
+      (link) => link.verifiedEmail?.toLowerCase() === wanted,
+    )
+  ) {
     return { method: "OIDC_ACCOUNT", verifiedAt: now };
   }
+  if (!ownAddress) return null;
   // An automatic exemption (no SMTP, bootstrap) also sets emailVerifiedAt
   // but proves nothing, so only a recorded source counts.
   if (user.emailVerifiedAt && user.emailVerificationSource === "EMAIL_LINK") {

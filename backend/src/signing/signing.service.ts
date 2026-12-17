@@ -83,7 +83,7 @@ const RECIPIENT_ACCOUNT_SELECT = {
   emailVerifiedAt: true,
   emailVerificationSource: true,
   ldapDN: true,
-  oAuthUsers: { select: { provider: true }, take: 1 },
+  oAuthUsers: { select: { userId: true, verifiedEmail: true } },
 } satisfies Prisma.UserSelect;
 type RecipientAccount = Prisma.UserGetPayload<{
   select: typeof RECIPIENT_ACCOUNT_SELECT;
@@ -310,7 +310,9 @@ export class SigningService {
     const accountByEmail = await this.findRecipientAccounts(recipientEmails);
     const recipientBindings = dto.recipients.map((recipient) => {
       const account = accountByEmail.get(recipient.email.trim().toLowerCase());
-      const proof = account ? resolveSigningIdentityProof(account) : null;
+      const proof = account
+        ? resolveSigningIdentityProof(account, recipient.email)
+        : null;
       return { account, proof };
     });
 
@@ -597,43 +599,10 @@ export class SigningService {
     const addresses = [
       ...new Set(emails.map((email) => email.trim().toLowerCase())),
     ];
-    const resolved = await this.findRecipientAccounts(addresses);
-    const accounts = resolved;
-    const links = addresses.length
-      ? await this.prisma.oAuthUser.findMany({
-          where: {
-            userId: {
-              in: [
-                ...new Set([...accounts.values()].map((account) => account.id)),
-              ],
-            },
-            verifiedEmailFold: { in: addresses.map(verifiedEmailFold) },
-          },
-          select: { userId: true, verifiedEmail: true },
-        })
-      : [];
-    const providerProof = new Set(
-      links.flatMap((link) =>
-        link.verifiedEmail
-          ? [`${link.userId}:${link.verifiedEmail.toLowerCase()}`]
-          : [],
-      ),
-    );
+    const accounts = await this.findRecipientAccounts(addresses);
     return addresses.flatMap((email) => {
       const account = accounts.get(email);
-      if (!account) return [];
-      const recordedProof =
-        account.email.toLowerCase() === email &&
-        Boolean(
-          account.ldapDN ||
-          (account.emailVerifiedAt &&
-            ["EMAIL_LINK", "ADMINISTRATOR"].includes(
-              account.emailVerificationSource,
-            )),
-        );
-      if (!recordedProof && !providerProof.has(`${account.id}:${email}`))
-        return [];
-      return [{ email, userId: account.id }];
+      return account ? [{ email, userId: account.id }] : [];
     });
   }
 
@@ -2340,13 +2309,10 @@ export class SigningService {
     const unique = [...new Set(emails.map((email) => email.trim()))];
     const accountByEmail = await this.findRecipientAccounts(unique);
     return {
-      recipients: unique.map((email) => {
-        const account = accountByEmail.get(email.toLowerCase());
-        return {
-          email,
-          eligible: Boolean(account && resolveSigningIdentityProof(account)),
-        };
-      }),
+      recipients: unique.map((email) => ({
+        email,
+        eligible: accountByEmail.has(email.toLowerCase()),
+      })),
     };
   }
 
@@ -2355,9 +2321,9 @@ export class SigningService {
   // =========================================================================
 
   /**
-   * The account each address belongs to, by lowercased address: its own
+   * The account that proved each address, by lowercased address: its own
    * address first, else one a linked provider vouches for, when a single
-   * account holds it.
+   * account holds it. An account that only carries the address stays out.
    */
   private async findRecipientAccounts(emails: string[]) {
     const byAddress = new Map<string, RecipientAccount>();
@@ -2375,13 +2341,17 @@ export class SigningService {
         : undefined,
       select: RECIPIENT_ACCOUNT_SELECT,
     });
+    const owned = new Set<string>();
     for (const account of owners) {
       const address = account.email.toLowerCase();
-      if (wanted.has(address)) byAddress.set(address, account);
+      if (!wanted.has(address)) continue;
+      owned.add(address);
+      if (resolveSigningIdentityProof(account, address))
+        byAddress.set(address, account);
     }
     const rest = [
       ...new Set(emails.map((email) => email.trim().toLowerCase())),
-    ].filter((address) => !byAddress.has(address));
+    ].filter((address) => !owned.has(address));
     if (rest.length === 0) return byAddress;
 
     const links = await this.prisma.oAuthUser.findMany({

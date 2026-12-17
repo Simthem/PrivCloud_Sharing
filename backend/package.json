@@ -1,7 +1,7 @@
 {
   "name": "privcloud-sharing-backend",
   "license": "AGPL-3.0-only",
-  "version": "1.26.16",
+  "version": "1.27.0",
   "scripts": {
     "build": "nest build",
     "postinstall": "node ../scripts/patch-picomatch.cjs && if [ -f prisma/schema.prisma ]; then prisma generate; fi",
@@ -62,7 +62,7 @@
     "mime-types": "^3.0.1",
     "moment": "^2.31.0",
     "nanoid": "^5.1.16",
-    "nodemailer": "10.6.5",
+    "nodemailer": "10.6.7",
     "otplib": "^13.0.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",

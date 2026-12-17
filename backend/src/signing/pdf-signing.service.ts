@@ -1363,6 +1363,7 @@ export class PdfSigningService implements OnModuleInit {
     }>;
     documentHash: string;
     signatureLevel: string;
+    browserRendered?: boolean;
   }): Promise<Buffer> {
     const { PDFDocument, rgb, StandardFonts } = await import("pdf-lib");
 
@@ -1381,6 +1382,12 @@ export class PdfSigningService implements OnModuleInit {
     // account-level assurance, never a civil identity check.
     const verificationLabel = (method?: string | null) =>
       text.verificationMethod[method ?? ""] ?? text.verificationMethod.none;
+
+    // Without a signed manifest, only the stored encrypted file was hashed.
+    const sourceHashLabel = (signer: { transactionBound?: boolean }) =>
+      documentInfo.browserRendered && !signer.transactionBound
+        ? text.encryptedSourceHash
+        : text.sourceHash;
 
     const { width: _width, height } = page.getSize();
     let y = height - 60;
@@ -1430,6 +1437,7 @@ export class PdfSigningService implements OnModuleInit {
       // Each hash names its exact scope: a file cannot contain its own hash,
       // so the final PDF hash lives in the attestation, not here.
       `${text.contentHash}: ${documentInfo.documentHash}`,
+      ...(documentInfo.browserRendered ? [text.browserRendered] : []),
       text.finalHash,
       `${text.finalizedAt}: ${dateTime(documentInfo.signedAt)}`,
     ];
@@ -1479,7 +1487,7 @@ export class PdfSigningService implements OnModuleInit {
         ...(signer.webauthnUserVerified ? [`  ${text.webauthnVerified}`] : []),
         ...(signer.transactionBound ? [`  ${text.transactionBound}`] : []),
         ...(signer.signedDocumentHash
-          ? [`  ${text.sourceHash}: ${signer.signedDocumentHash}`]
+          ? [`  ${sourceHashLabel(signer)}: ${signer.signedDocumentHash}`]
           : []),
         `  ${text.consentHash}: ${consentSha256For("SIGN")}`,
         ...(signer.signingIntentHash

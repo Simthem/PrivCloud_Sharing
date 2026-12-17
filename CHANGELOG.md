@@ -1,3 +1,30 @@
+## [1.27.0](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.26.16...v1.27.0) (2026-12-17)
+
+### Security
+
+- A signature request is only attached to an account that proved the
+  recipient's address: confirmation link, administrator, directory or sign-in
+  provider vouching for that very address. An account opened in advance with
+  someone else's address no longer lists the request, gets no notification
+  and cannot open the signed document. The recipient still signs from the
+  link they receive by e-mail. Requests created before are not changed.
+- Accounts older than address verification can ask for a confirmation link
+  from the verification page, like the others.
+- Page routing no longer reads rights from the content of the session token.
+  The administration pages and the maintenance access list ask the API, which
+  verifies the token. `jwt-decode` is removed.
+- The evidence pages of an end-to-end encrypted request state that the final
+  pages and their hash come from the requester's browser and were not verified
+  by PrivCloud. At the standard level, the hash of the encrypted file is no
+  longer presented as the hash of the approved document.
+- The certificate of a copy issued to a contractor states that its hashes,
+  mark and page count were computed by the browser of the person who approved
+  it.
+- A removed team member who comes back loses the folder and file rights left by
+  an older version.
+- Update Next.js to 16.5.2, Nodemailer to 10.6.7 and tar-fs to 2.1.6
+  (CVE-2026-145489).
+
 ## [1.26.16](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.26.15...v1.26.16) (2026-12-16)
 
 ### Security

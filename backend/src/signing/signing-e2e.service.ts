@@ -98,6 +98,7 @@ export class SigningE2EService {
       })),
       documentHash,
       signatureLevel: doc.signatureLevel,
+      browserRendered: true,
     });
 
     this.logger.log(

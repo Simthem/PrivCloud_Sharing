@@ -11,6 +11,12 @@ const { testCase, run } = createUnitTestRunner(
   "signing email verification and lifecycle",
 );
 
+/** An address its account confirmed by mail. */
+const proven = {
+  emailVerifiedAt: new Date(),
+  emailVerificationSource: "EMAIL_LINK",
+};
+
 type FakeDocument = {
   id: string;
   fileName: string;
@@ -597,7 +603,9 @@ testCase(
     const service = new SigningService(
       {
         user: {
-          findMany: async () => [{ id: "member-b", email: "b@example.test" }],
+          findMany: async () => [
+            { id: "member-b", email: "b@example.test", ...proven },
+          ],
         },
         teamMember: {
           findMany: async ({

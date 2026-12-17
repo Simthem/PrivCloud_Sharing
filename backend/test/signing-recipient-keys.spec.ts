@@ -27,7 +27,7 @@ const account = (email = "signer@example.test") => ({
   emailVerifiedAt: new Date() as Date | null,
   emailVerificationSource: "EMAIL_LINK" as string | null,
   ldapDN: null as string | null,
-  oAuthUsers: [] as { provider: string }[],
+  oAuthUsers: [] as { verifiedEmail: string | null }[],
 });
 function harness() {
   const signer = account(),
@@ -126,7 +126,7 @@ testCase(
       [],
     );
     h.signer.emailVerifiedAt = null;
-    h.signer.oAuthUsers.push({ provider: "github" });
+    h.signer.oAuthUsers.push({ verifiedEmail: null });
     assert.deepEqual(
       await h.service.getRecipientEncryptionTargets([h.signer.email]),
       [],
@@ -140,16 +140,12 @@ testCase(
     const h = harness();
     h.signer.emailVerificationSource = null;
     h.signer.emailVerifiedAt = null;
-    h.links.push({
-      userId: h.signer.id,
-      verifiedEmail: h.signer.email,
-      user: h.signer,
-    });
+    h.signer.oAuthUsers.push({ verifiedEmail: h.signer.email });
     assert.deepEqual(
       await h.service.getRecipientEncryptionTargets([h.signer.email]),
       [{ email: h.signer.email, userId: h.signer.id }],
     );
-    h.links[0].verifiedEmail = "unrelated@example.test";
+    h.signer.oAuthUsers[0].verifiedEmail = "unrelated@example.test";
     assert.deepEqual(
       await h.service.getRecipientEncryptionTargets([h.signer.email]),
       [],

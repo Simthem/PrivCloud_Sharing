@@ -3,7 +3,7 @@ import {
   readSiteConfig,
   siteIndexingResponse,
 } from "./utils/siteIndexing.server";
-import { jwtDecode } from "jwt-decode";
+import { readSessionIdentity } from "./utils/sessionIdentity.server";
 import { NextRequest, NextResponse } from "next/server";
 import {
   buildSignInRedirectPath,
@@ -99,21 +99,10 @@ async function routePage(request: NextRequest, configData: ConfigRow[]) {
     return NextResponse.redirect(url);
   }
 
-  let user: { isAdmin: boolean; email: string } | null = null;
-  const accessToken = request.cookies.get("access_token")?.value;
+  // The cookie expires before the token it holds. Its presence only picks a
+  // page to show, rights always come from the API.
+  const signedIn = !!request.cookies.get("access_token")?.value;
   const hasActiveSession = !!request.cookies.get("logged_in")?.value;
-
-  // Routing hint only: the API verifies the signature on every request.
-  try {
-    const claims = jwtDecode<{ exp: number; isAdmin: boolean; email: string }>(
-      accessToken as string,
-    );
-    if (claims.exp * 1000 > Date.now()) {
-      user = claims;
-    }
-  } catch {
-    user = null;
-  }
 
   // Team pages and Team-scoped uploads are never public, even when ordinary
   // anonymous uploads are enabled. Run this before maintenance/public routing
@@ -122,7 +111,7 @@ async function routePage(request: NextRequest, configData: ConfigRow[]) {
   if (
     isProtectedTeamContextPath(requestedPath) &&
     !isTeamInvitationRoutePath(route) &&
-    !user &&
+    !signedIn &&
     !hasActiveSession
   ) {
     const signInPath = buildSignInRedirectPath(requestedPath);
@@ -140,6 +129,7 @@ async function routePage(request: NextRequest, configData: ConfigRow[]) {
     const uploadRoutes = new Routes(["/upload", "/upload/*"]);
     const isUploadRoute = uploadRoutes.contains(route);
 
+    const user = isUploadRoute ? await readSessionIdentity(request) : null;
     if (isUploadRoute && !user?.isAdmin) {
       const allowedEmailsRaw: string =
         getConfig("general.maintenanceAllowedEmails") || "";
@@ -180,6 +170,11 @@ async function routePage(request: NextRequest, configData: ConfigRow[]) {
     }
   }
 
+  const isAdminRoute = routes.admin.contains(route);
+  const administrator = isAdminRoute
+    ? await readSessionIdentity(request)
+    : null;
+
   // prettier-ignore
   const rules = [
     // Disabled routes
@@ -189,7 +184,7 @@ async function routePage(request: NextRequest, configData: ConfigRow[]) {
     },
      // Authenticated state
     {
-      condition: user && routes.unauthenticated.contains(route) && !isEmailVerificationRoutePath(route) && route !== "/auth/change-email" && !getConfig("share.allowUnauthenticatedShares"),
+      condition: signedIn && routes.unauthenticated.contains(route) && !isEmailVerificationRoutePath(route) && route !== "/auth/change-email" && !getConfig("share.allowUnauthenticatedShares"),
       path: "/upload",
     },
     // Unauthenticated state -- only redirect when the session is fully
@@ -198,20 +193,20 @@ async function routePage(request: NextRequest, configData: ConfigRow[]) {
     // so the client-side interceptor can refresh the access token
     // without bouncing through /auth/signIn.
     {
-      condition: !user && !hasActiveSession && !routes.public.contains(route) && !routes.unauthenticated.contains(route),
+      condition: !signedIn && !hasActiveSession && !routes.public.contains(route) && !routes.unauthenticated.contains(route),
       path: "/auth/signIn",
     },
     // Admin privileges
     {
       // A known non-administrator is sent away, an expired session refreshes first.
-      condition: routes.admin.contains(route) && (user ? !user.isAdmin : !hasActiveSession),
+      condition: isAdminRoute && (administrator ? !administrator.isAdmin : !signedIn && !hasActiveSession),
       path: "/upload",
     },
     // Home page - also redirect when the session is still alive
     // (logged_in cookie present) to avoid a flash of the public homepage
     // while the client-side refreshes an expired access token.
     {
-      condition: (!getConfig("general.showHomePage") || user || hasActiveSession) && route == "/",
+      condition: (!getConfig("general.showHomePage") || signedIn || hasActiveSession) && route == "/",
       path: "/upload",
     },
     // Imprint redirect

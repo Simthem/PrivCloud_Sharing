@@ -91,31 +91,60 @@ testCase(
 
 testCase("describes account assurance without claiming civil identity", () => {
   const verifiedAt = new Date("2026-09-01T09:00:00.000Z");
+  const address = "signer@example.test";
   const account = (emailVerificationSource: string | null) => ({
+    email: address,
     emailVerifiedAt: verifiedAt,
     emailVerificationSource,
     ldapDN: null,
     oAuthUsers: [],
   });
-  assert.deepEqual(resolveSigningIdentityProof(account("EMAIL_LINK")), {
-    method: "VERIFIED_EMAIL_ACCOUNT",
-    verifiedAt,
-  });
-  assert.deepEqual(resolveSigningIdentityProof(account("ADMINISTRATOR")), {
-    method: "ADMIN_VERIFIED_EMAIL_ACCOUNT",
-    verifiedAt,
-  });
+  assert.deepEqual(
+    resolveSigningIdentityProof(account("EMAIL_LINK"), address),
+    {
+      method: "VERIFIED_EMAIL_ACCOUNT",
+      verifiedAt,
+    },
+  );
+  assert.deepEqual(
+    resolveSigningIdentityProof(account("ADMINISTRATOR"), address),
+    {
+      method: "ADMIN_VERIFIED_EMAIL_ACCOUNT",
+      verifiedAt,
+    },
+  );
   // An automatic exemption granted without SMTP proves nothing.
-  assert.equal(resolveSigningIdentityProof(account(null)), null);
+  assert.equal(resolveSigningIdentityProof(account(null), address), null);
   assert.equal(
-    resolveSigningIdentityProof({
-      emailVerifiedAt: null,
-      emailVerificationSource: null,
-      ldapDN: null,
-      oAuthUsers: [],
-    }),
+    resolveSigningIdentityProof(
+      { ...account(null), emailVerifiedAt: null },
+      address,
+    ),
     null,
   );
+  // A proof covers one address only.
+  assert.equal(
+    resolveSigningIdentityProof(account("EMAIL_LINK"), "other@example.test"),
+    null,
+  );
+  assert.equal(
+    resolveSigningIdentityProof(
+      { ...account(null), ldapDN: "uid=signer" },
+      "other@example.test",
+    ),
+    null,
+  );
+  const linked = {
+    ...account(null),
+    emailVerifiedAt: null,
+    oAuthUsers: [{ verifiedEmail: "Work@Example.test" }],
+  };
+  assert.equal(
+    resolveSigningIdentityProof(linked, "work@example.test")?.method,
+    "OIDC_ACCOUNT",
+  );
+  // The provider vouches for its own address, not for the account's.
+  assert.equal(resolveSigningIdentityProof(linked, address), null);
 });
 
 testCase(

@@ -200,17 +200,13 @@ export class EmailVerificationService implements OnApplicationBootstrap {
     const user = await this.prisma.user.findFirst({
       where: {
         email,
-        OR: [
-          { emailVerificationRequiredAt: { not: null } },
-          { teamVerificationMailedAt: { not: null } },
-        ],
         emailVerifiedAt: null,
         emailVerificationDeletionStartedAt: null,
       },
     });
 
-    // Keep the public response indistinguishable for unknown, legacy, verified
-    // and throttled addresses to limit account enumeration and email bombing.
+    // Keep the public response indistinguishable for unknown, verified and
+    // throttled addresses to limit account enumeration and email bombing.
     if (!user) return outcome;
 
     try {

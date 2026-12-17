@@ -21,11 +21,21 @@ function acceptance(
   } = {},
 ) {
   const joined: string[] = [];
+  const dropped: unknown[] = [];
+  const drop = async ({ where }: { where: unknown }) => {
+    assert.deepEqual(joined, []);
+    dropped.push(where);
+    return { count: 0 };
+  };
   const service = Object.create(TeamService.prototype) as TeamService;
   Object.assign(service, {
     logger: { log: () => undefined },
     logAccess: async () => undefined,
     prisma: {
+      $transaction: async (operations: Promise<unknown>[]) =>
+        Promise.all(operations),
+      teamFolderAccess: { deleteMany: drop },
+      fileAccess: { deleteMany: drop },
       teamInvitation: {
         findUnique: async () => ({
           id: "invitation-1",
@@ -70,6 +80,7 @@ function acceptance(
   });
   return {
     joined,
+    dropped,
     accept: () => service.acceptInvitation("token", user.id),
   };
 }
@@ -90,6 +101,18 @@ testCase("an address a linked provider vouches for is accepted", async () => {
     links: [{ verifiedEmail: invited }],
   });
   await accept();
+  assert.deepEqual(joined, [user.id]);
+});
+
+testCase("a returning member loses the overrides kept before", async () => {
+  const { joined, dropped, accept } = acceptance({
+    links: [{ verifiedEmail: invited }],
+  });
+  await accept();
+  const where = {
+    member: { userId: user.id, teamId: "team-1", isActive: false },
+  };
+  assert.deepEqual(dropped, [where, where]);
   assert.deepEqual(joined, [user.id]);
 });
 

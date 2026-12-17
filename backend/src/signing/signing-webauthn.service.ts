@@ -142,7 +142,7 @@ export class SigningWebAuthnService {
       signingToken,
       user.id,
     );
-    await this.assertCurrentIdentityProof(user.id, recipient.id);
+    await this.assertCurrentIdentityProof(user.id, recipient);
 
     const passkeys = await this.prisma.signingPasskey.findMany({
       where: { userId: user.id },
@@ -193,7 +193,7 @@ export class SigningWebAuthnService {
       signingToken,
       user.id,
     );
-    await this.assertCurrentIdentityProof(user.id, recipient.id);
+    await this.assertCurrentIdentityProof(user.id, recipient);
     const challenge = await this.getUsableChallenge(
       challengeId,
       "REGISTER",
@@ -671,26 +671,30 @@ export class SigningWebAuthnService {
 
   private async assertCurrentIdentityProof(
     userId: string,
-    recipientId: string,
+    recipient: { id: string; email: string },
   ) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
+        email: true,
         emailVerifiedAt: true,
         emailVerificationSource: true,
         ldapDN: true,
-        oAuthUsers: { select: { provider: true }, take: 1 },
+        oAuthUsers: { select: { userId: true, verifiedEmail: true } },
       },
     });
     if (!user) throw new NotFoundException("User not found");
-    const proof = resolveSigningIdentityProof(user);
+    // The account may have changed its address since the request was made.
+    const proof =
+      resolveSigningIdentityProof(user, recipient.email) ??
+      resolveSigningIdentityProof(user, user.email);
     if (!proof) {
       throw new ForbiddenException(
         "The recipient account must have a verified email, LDAP identity or OIDC identity",
       );
     }
     await this.prisma.signatureRecipient.update({
-      where: { id: recipientId },
+      where: { id: recipient.id },
       data: {
         identityVerificationMethod: proof.method,
         identityVerifiedAt: proof.verifiedAt,

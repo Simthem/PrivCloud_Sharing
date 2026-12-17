@@ -43,16 +43,50 @@ const signer = {
   identityVerificationMethod: "EMAIL_OTP",
 };
 
-const dossier = (language: "fr" | "en", signatureLevel: string) =>
+const dossier = (
+  language: "fr" | "en",
+  signatureLevel: string,
+  e2e: { browserRendered?: boolean; transactionBound?: boolean } = {},
+) =>
   new PdfSigningService().generateCertificatePage({
     documentId: "doc-1",
     fileName: "contract.pdf",
     language,
     signedAt: new Date("2026-11-07T10:05:00Z"),
-    signers: [signer],
+    signers: [
+      {
+        ...signer,
+        signedDocumentHash: "cd".repeat(32),
+        transactionBound: e2e.transactionBound,
+      },
+    ],
     documentHash: "ab".repeat(32),
     signatureLevel,
+    browserRendered: e2e.browserRendered,
   });
+
+testCase(
+  "an encrypted request says which hashes PrivCloud did not verify",
+  async () => {
+    const text = async (...args: Parameters<typeof dossier>) =>
+      drawnText(await dossier(...args)).replace(/\s+/g, " ");
+    const clear = await text("en", "STANDARD");
+    assert.doesNotMatch(clear, /has not verified this hash/);
+    assert.match(clear, /Hash of the approved source document/);
+
+    const standard = await text("en", "STANDARD", { browserRendered: true });
+    assert.match(standard, /has not verified this hash/);
+    assert.match(standard, /Hash of the encrypted source file/);
+    assert.doesNotMatch(standard, /Hash of the approved source document/);
+
+    const reinforced = await text("fr", "REINFORCED", {
+      browserRendered: true,
+      transactionBound: true,
+    });
+    assert.match(reinforced, /n'a pas vérifié cette empreinte/);
+    assert.match(reinforced, /Empreinte du document source approuvé/);
+  },
+);
 
 testCase(
   "an unknown or missing language keeps older requests in French",

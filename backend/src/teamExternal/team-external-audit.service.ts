@@ -1168,6 +1168,10 @@ export class TeamExternalAuditService {
     field("Identifiant de la copie", manifest.copy.previewId);
     field("Identifiant du marquage invisible", manifest.copy.markId, true);
     field("Nombre de pages", String(manifest.copy.pageCount));
+    text(
+      "Les empreintes, le marquage et le nombre de pages sont calculés par le navigateur de la personne qui a validé la copie, puis signés avec sa passkey. Les fichiers étant chiffrés de bout en bout, PrivCloud ne les a pas recalculés.",
+      { size: 8.5, color: 0.35 },
+    );
 
     heading("Preuves");
     field(

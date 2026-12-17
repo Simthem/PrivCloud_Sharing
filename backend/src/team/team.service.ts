@@ -896,6 +896,7 @@ export class TeamService {
     await this.assertNotExternalContractor(invitation.teamId, invitation.email);
 
     // Create or reactivate membership
+    await this.dropInactiveOverrides(userId, invitation.teamId);
     await this.prisma.teamMember.upsert({
       where: { userId_teamId: { userId, teamId: invitation.teamId } },
       create: {
@@ -3344,6 +3345,15 @@ Sign in with an owner or admin account holding the current Team key to start the
     ]);
   }
 
+  // Members removed by an older version still hold their overrides.
+  private async dropInactiveOverrides(userId: string, teamId: string) {
+    const member = { userId, teamId, isActive: false };
+    await this.prisma.$transaction([
+      this.prisma.teamFolderAccess.deleteMany({ where: { member } }),
+      this.prisma.fileAccess.deleteMany({ where: { member } }),
+    ]);
+  }
+
   /**
    * Deletes a folder, its subfolders and every share filed in them. A share
    * left behind would lose the team's access rules and stay reachable by its
@@ -4066,6 +4076,7 @@ Sign in with an owner or admin account holding the current Team key to start the
     const team = await this.prisma.team.findUnique({ where: { id: teamId } });
     if (!team) throw new NotFoundException("Team not found");
 
+    await this.dropInactiveOverrides(adminUserId, teamId);
     await this.prisma.teamMember.upsert({
       where: { userId_teamId: { userId: adminUserId, teamId } },
       create: {
@@ -4121,6 +4132,7 @@ Sign in with an owner or admin account holding the current Team key to start the
       });
     }
 
+    await this.dropInactiveOverrides(targetUserId, teamId);
     await this.prisma.teamMember.upsert({
       where: { userId_teamId: { userId: targetUserId, teamId } },
       create: {

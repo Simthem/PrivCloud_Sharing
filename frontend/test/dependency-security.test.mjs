@@ -26,7 +26,7 @@ function assertFixedVersion(actual, minimum) {
 
 test("the frontend locks fixed Next.js, Axios, DOMPurify, follow-redirects, highlight.js and Undici versions", () => {
   for (const [name, minimum] of [
-    ["next", "16.4.5"],
+    ["next", "16.5.2"],
     ["axios", "1.22.0"],
     ["dompurify", "3.5.0"],
     ["highlight.js", "11.12.0"],
