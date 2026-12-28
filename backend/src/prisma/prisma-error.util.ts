@@ -32,6 +32,7 @@ export function describeUserUniqueConflict(
     ...stringsFrom(error.meta.fields),
     ...stringsFrom(error.meta.field_name),
     ...stringsFrom(driverConstraint?.fields),
+    ...stringsFrom(driverConstraint?.index),
   ];
 
   for (const field of ["email", "username"] as const) {

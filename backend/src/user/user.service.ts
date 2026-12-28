@@ -7,7 +7,10 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { takeWriteLock } from "src/prisma/write-lock.util";
-import { revokeSessions } from "src/auth/sessionRevocation.util";
+import {
+  revokeMailedLinks,
+  revokeSessions,
+} from "src/auth/sessionRevocation.util";
 import { Prisma } from "@prisma/client";
 import * as argon from "argon2";
 import * as crypto from "crypto";
@@ -229,6 +232,7 @@ export class UserSevice {
         if (addressChanged) {
           await tx.emailChangeRequest.deleteMany({ where: { userId: id } });
           await tx.emailVerificationToken.deleteMany({ where: { userId: id } });
+          await revokeMailedLinks(tx, id);
         }
         if (hash) await revokeSessions(tx, id);
         return updated;

@@ -18,6 +18,10 @@ services:
     # On an 8 GB host with WordPress + ClamAV, 4 GB is a safe ceiling.
     mem_limit: 4g
     memswap_limit: 4g  # no swap - fail fast instead of thrashing
+    # The container starts as root only to give ./data to PUID:PGID (1000:1000 by
+    # default), then drops every privilege before the application starts. To
+    # start without root at all, see "Run Without Root" in README.md.
+    # user: "1000:1000"
     cap_drop:
       - ALL
     cap_add:
@@ -28,8 +32,12 @@ services:
       - no-new-privileges:true
     ports:
       - "127.0.0.1:3000:3000"
-    # Healthcheck is defined in the Dockerfile (node fetch-based, no curl needed).
-    # Do NOT override it here -- the runner image has no curl binary.
+    # The probe itself comes from the image, which has no shell nor curl.
+    # Do NOT set "test" here.
+    healthcheck:
+      interval: 10s
+      timeout: 3s
+      start_period: 60s
     environment:
       # - TRUST_PROXY=true  (Set to true if a reverse proxy is in front of the container)
 
@@ -68,7 +76,8 @@ services:
       # - SMTP_TLS_CA_FILE=/opt/app/backend/data/secrets/smtp-ca.pem
       # -- PDF PAdES Signing Certificate --
       - SIGNING_CERTIFICATE_PATH=/opt/app/backend/data/signing/certificate.p12
-      - SIGNING_CERTIFICATE_PASSWORD=XXXXXXXXXX
+      # Set the password in a .env file next to this one, not here.
+      - SIGNING_CERTIFICATE_PASSWORD=${SIGNING_CERTIFICATE_PASSWORD:-XXXXXXXXXX}
       - SIGNING_EVIDENCE_RETENTION_YEARS=${SIGNING_EVIDENCE_RETENTION_YEARS:-10}
       # - SIGNING_TSA_URL=https://freetsa.org/tsr  # RFC 3161 TSA (default) -- Prod -> http://timestamp.sectigo.com
       # - SIGNING_TSA_TRUSTED_LIST_URL=https://tsl.digital.gob.es/TSL.xml  # daily check of a qualified TSA, trace e-mailed to admins

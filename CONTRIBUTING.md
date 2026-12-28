@@ -127,7 +127,8 @@ The production Docker image uses a multi-stage build:
 
 The final image contains no package manager, shell, PAM, systemd, util-linux,
 shadow or gosu. `runtime-init` prepares mounted directories and permanently
-drops from root to `PUID:PGID` before starting the Node process supervisor.
+drops from root to `PUID:PGID` before starting the Node process supervisor. The
+health probe goes through it too, so it never runs as root.
 
 Proxy environment variables are **not hardcoded** in the image. If you need a proxy at build time, pass `--build-arg HTTP_PROXY=...` and `--build-arg HTTPS_PROXY=...`. At runtime, set them in `docker-compose.yaml` (see the commented examples).
 

@@ -1,3 +1,13 @@
+{
+	servers {
+		timeouts {
+			# Paused transfers can stay silent longer than the 1 minute default.
+			read_body_idle 10m
+			write_idle 10m
+		}
+	}
+}
+
 :3000 {
 	# Defense-in-depth security headers (primary enforcement is at the
 	# upstream reverse proxy / WAF level; these act as a fallback).

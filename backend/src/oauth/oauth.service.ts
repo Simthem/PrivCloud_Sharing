@@ -25,11 +25,12 @@ import { OAuthSignInDto } from "./dto/oauthSignIn.dto";
 import { ErrorPageException } from "./exceptions/errorPage.exception";
 import { OAuthProvider } from "./provider/oauthProvider.interface";
 import { StepUpService } from "../auth/stepUp.service";
+import { MAILED_LINK_SCOPE } from "src/auth/sessionRevocation.util";
 import { provenAccountEmail } from "src/signing/signing-identity.util";
 
 const OAUTH_LINK_AUDIENCE = "oauth-link";
 const MAILED_LINK_TTL_MS = 30 * 60 * 1000;
-const mailedLinkScope = (provider: string) => `oauth.mail:${provider}`;
+const mailedLinkScope = (provider: string) => `${MAILED_LINK_SCOPE}${provider}`;
 
 @Injectable()
 export class OAuthService implements OnModuleInit {
@@ -401,6 +402,7 @@ export class OAuthService implements OnModuleInit {
         provider: user.provider,
         providerUserId: user.providerId.toString(),
         providerUsername: user.providerUsername,
+        mailbox: this.foldOf(account.email),
         grant,
       },
       {
@@ -418,6 +420,7 @@ export class OAuthService implements OnModuleInit {
       provider: string;
       providerUserId: string;
       providerUsername: string;
+      mailbox?: string;
       grant?: string;
     };
     const invalid = new BadRequestException(
@@ -439,6 +442,18 @@ export class OAuthService implements OnModuleInit {
       claims.grant,
     );
     if (owner !== claims.sub) throw invalid;
+    // The account may have changed since the mail was sent.
+    const account = await this.prisma.user.findUnique({
+      where: { id: owner },
+    });
+    if (
+      !account ||
+      account.isAdmin ||
+      account.totpVerified ||
+      claims.mailbox !== this.foldOf(account.email)
+    ) {
+      throw invalid;
+    }
     await this.link(
       claims.sub,
       claims.provider,

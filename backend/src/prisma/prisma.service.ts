@@ -7,7 +7,7 @@ import {
 import { loadConfigKey } from "../config/config-encryption";
 import { convertSealedColumns, sealedColumnsExtension } from "./sealed-columns";
 import { PrismaClient } from "@prisma/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { SerializedSqlite } from "./serialized-sqlite";
 import { DATABASE_URL, resolveDbUrl } from "../constants";
 
 type SqliteColumn = {
@@ -30,7 +30,7 @@ export class PrismaService
 
   constructor() {
     const dbPath = resolveDbUrl(DATABASE_URL);
-    const adapter = new PrismaBetterSqlite3({ url: dbPath });
+    const adapter = new SerializedSqlite({ url: dbPath });
     super({ adapter });
     this.dbPath = dbPath;
     if (this.columnKey) {

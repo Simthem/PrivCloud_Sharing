@@ -3,8 +3,8 @@
   "@id": "https://github.com/Simthem/PrivCloud_Sharing/vex/2026-07-21",
   "author": "simthem <privcloud-sharing maintainer>",
   "role": "maintainer",
-  "timestamp": "2026-12-16T00:00:00+01:00",
-  "version": 13,
+  "timestamp": "2026-12-23T00:00:00+01:00",
+  "version": 14,
   "tooling": "manual review",
   "statements": [
     {
@@ -32,12 +32,7 @@
       },
       "products": [
         {
-          "@id": "pkg:docker/simthem/privcloud-sharing",
-          "subcomponents": [
-            {
-              "@id": "pkg:golang/github.com/jackc/pgx@5.9.2#v5"
-            }
-          ]
+          "@id": "pkg:golang/github.com/jackc/pgx/v5@v5.11.0"
         }
       ],
       "status": "not_affected",
@@ -216,6 +211,23 @@
     },
     {
       "vulnerability": {
+        "name": "CVE-2026-148716",
+        "description": "glibc resolver reads past a DNS answer when the no-aaaa option is set"
+      },
+      "products": [
+        {
+          "@id": "pkg:deb/debian/glibc@2.41-12+deb13u6?os_name=debian&os_version=13"
+        },
+        {
+          "@id": "pkg:deb/debian/libc6@2.41-12+deb13u6"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The affected function runs only when the resolver option no-aaaa is enabled. It is off by default, and neither the image nor the provided Compose and Ansible files set it in resolv.conf or RES_OPTIONS. Only the operator can enable it. Keep it off until Debian ships a fixed glibc."
+    },
+    {
+      "vulnerability": {
         "name": "CVE-2026-115455",
         "description": "libstdc++ wide-character input into std::bitset can corrupt the stack"
       },
@@ -226,7 +238,7 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "The affected operation is wchar_t input-stream extraction into std::bitset, implemented in the C++ <bitset> header. The final Docker stages import only libstdc++.so.6 and libgcc_s.so.1 from gcc-16 16.2.0-5, without the GCC 16 headers or compiler. Node 24.22.3 does not use wide-stream bitset extraction. The reviewed linux/amd64 runtime ELF files expose no bitset input-extraction instantiation. The bitset operation found in libvips is narrow-character output, outside this flaw. The three repositories pin identical Sharp/libvips and Argon2 amd64 artifacts. This assessment covers the shipped linux/amd64 runtime, not builder images, other architectures or arbitrary native extensions. Reassess when the Node/native dependency set or input-processing code changes. Upstream fix: https://gcc.gnu.org/cgit/gcc/commit/?id=5d419c69ce2e6b86d7da75f18736904885674219"
+      "impact_statement": "The affected operation is wchar_t input-stream extraction into std::bitset, implemented in the C++ <bitset> header. The final Docker stages import only libstdc++.so.6 and libgcc_s.so.1 from gcc-16 16.2.0-5, without the GCC 16 headers or compiler. Node 24.24.0 does not use wide-stream bitset extraction. The reviewed linux/amd64 runtime ELF files expose no bitset input-extraction instantiation. The bitset operation found in libvips is narrow-character output, outside this flaw. The three repositories pin identical Sharp/libvips and Argon2 amd64 artifacts. This assessment covers the shipped linux/amd64 runtime, not builder images, other architectures or arbitrary native extensions. Reassess when the Node/native dependency set or input-processing code changes. Upstream fix: https://gcc.gnu.org/cgit/gcc/commit/?id=5d419c69ce2e6b86d7da75f18736904885674219"
     },
     {
       "vulnerability": {
@@ -254,7 +266,7 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "libstdc++.so.6 exports std::from_chars, but none of the ELF files in the linux/amd64 image imports it. Node 24.22.3 and the native addons never reach the library implementation."
+      "impact_statement": "libstdc++.so.6 exports std::from_chars, but none of the ELF files in the linux/amd64 image imports it. Node 24.24.0 and the native addons never reach the library implementation."
     },
     {
       "vulnerability": {
@@ -269,36 +281,6 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "The flaw is in basic_filebuf::overflow and needs a C++ file stream whose writes fail. Only node and the sharp addon use libstdc++ file streams. Node writes through one only for diagnostic reports, startup snapshots and V8 log files, and the image enables none of them: no process.report call and no --report, --prof, --log or snapshot option. sharp's own code only calls std::filesystem::file_size, and the copy functions linked with libstdc++fs, the only ones streaming through a filebuf, are never called. Debian has no fixed gcc-16 release."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-122146",
-        "@id": "https://security.snyk.io/vuln/SNYK-JS-FFLATE-22392372",
-        "description": "fflate ZIP extraction allocation from untrusted size declarations"
-      },
-      "products": [
-        {
-          "@id": "pkg:npm/fflate@0.8.3"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "inline_mitigations_already_exist",
-      "impact_statement": "Only the fflate 0.8.3 copies patched by this repository are covered. scripts/patch-fflate.cjs verifies upstream source fingerprints and inserts a ZIP preflight before unzipSync and unzip allocate output or launch workers. The guard bounds each entry to 32 MiB, total extraction and input to 64 MiB, entry count to 1024 and asynchronous workers to four. All six distributed entry points are verified at installation and before frontend compilation, including cached Docker builders. frontend/test/fflate-security.test.mjs checks malicious size declarations without allocating them, normal ZIPs and streamed downloads. This does not assert that the upstream npm artifact is fixed. Reassess by 2027-01-07 and whenever the dependency version, guard, build hooks or extraction paths change."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-142183",
-        "@id": "https://security.snyk.io/vuln/SNYK-JS-FFLATE-23401432",
-        "description": "fflate ZIP64 entry count drives the central directory loop"
-      },
-      "products": [
-        {
-          "@id": "pkg:npm/fflate@0.8.3"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "inline_mitigations_already_exist",
-      "impact_statement": "Only the fflate 0.8.3 copies patched by this repository are covered. The ZIP preflight inserted by scripts/patch-fflate.cjs runs before unzipSync and unzip iterate the central directory. It refuses any ZIP64 locator, an entry count above 1024 or differing between its two fields, and a central directory that does not end at the end record, so a declared ZIP64 entry count never drives the loop. frontend/test/fflate-security.test.mjs rejects a 98-byte archive declaring 4294967295 ZIP64 entries in all six entry points, synchronously and asynchronously. The unpatched package blocks on it for minutes. This does not assert that the upstream npm artifact is fixed. Reassess by 2027-01-07 and whenever the dependency version, guard, build hooks or extraction paths change."
     },
     {
       "vulnerability": {

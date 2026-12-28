@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,15 +10,16 @@ import qs from "qs";
 
 const docsRoot = fileURLToPath(new URL("../", import.meta.url));
 
-test("locked query parsers, worker pools and selector parsers include the security fixes", () => {
+test("locked query parsers, worker pools, HTML and selector parsers include the security fixes", () => {
   const lock = JSON.parse(
     readFileSync(path.join(docsRoot, "package-lock.json")),
   );
   for (const [name, expected] of [
     ["qs", "6.17.0"],
     ["tinypool", "2.1.2"],
-    ["postcss-selector-parser", "7.1.6"],
+    ["postcss-selector-parser", "7.1.8"],
     ["css-what", "8.1.0"],
+    ["parse5", "8.1.1"],
   ]) {
     const entries = Object.entries(lock.packages).filter(
       ([location]) =>
@@ -147,7 +149,7 @@ test("qs comma arrays safely serialize untrusted toString properties", () => {
   );
 });
 
-test("HTML tooling reaches domutils 4.1.2 outside the disabled blog feed", () => {
+test("HTML tooling only reaches domutils 4.1.2", () => {
   const manifest = JSON.parse(
     readFileSync(path.join(docsRoot, "package.json")),
   );
@@ -165,9 +167,43 @@ test("HTML tooling reaches domutils 4.1.2 outside the disabled blog feed", () =>
     }
   };
   walk(JSON.parse(listed.stdout).dependencies);
-  assert.ok(found.some(([, version]) => version === "4.1.2"));
-  for (const [trail, version] of found)
-    if (!trail.includes("cheerio")) assert.equal(version, "4.1.2", trail);
+  assert.ok(found.length > 0);
+  for (const [trail, version] of found) assert.equal(version, "4.1.2", trail);
+});
+
+test("the disabled blog feed resolves cheerio to an inert local package", () => {
+  const manifest = JSON.parse(
+    readFileSync(path.join(docsRoot, "package.json")),
+  );
+  const lock = JSON.parse(
+    readFileSync(path.join(docsRoot, "package-lock.json")),
+  );
+  assert.equal(manifest.overrides.cheerio, "$cheerio");
+  assert.equal(lock.packages["node_modules/cheerio"].link, true);
+  assert.equal(
+    lock.packages["node_modules/cheerio"].resolved,
+    "vendor/disabled-cheerio",
+  );
+  for (const location of Object.keys(lock.packages))
+    assert.ok(
+      !/(?:^|\/)node_modules\/(?:cheerio-select|parse5-htmlparser2-tree-adapter|parse5-parser-stream|encoding-sniffer)$/.test(
+        location,
+      ),
+      location,
+    );
+  const blogRequire = createRequire(
+    path.join(
+      docsRoot,
+      "node_modules/@docusaurus/plugin-content-blog/lib/feed.js",
+    ),
+  );
+  assert.equal(
+    blogRequire.resolve("cheerio"),
+    path.join(docsRoot, "vendor", "disabled-cheerio", "index.cjs"),
+  );
+  assert.throws(() => blogRequire("cheerio").load("<p>feed</p>"), {
+    message: "The documentation blog feed is disabled.",
+  });
   const config = readFileSync(
     path.join(docsRoot, "docusaurus.config.ts"),
     "utf8",

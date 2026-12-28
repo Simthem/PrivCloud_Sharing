@@ -2,7 +2,7 @@ import "reflect-metadata";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { SerializedSqlite } from "../src/prisma/serialized-sqlite";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -39,7 +39,7 @@ try {
   throw error;
 }
 const prisma = new PrismaClient({
-  adapter: new PrismaBetterSqlite3({ url: connectionString }),
+  adapter: new SerializedSqlite({ url: connectionString }),
 });
 const envelope = JSON.stringify({
   algorithm: "x25519-aes256gcm",

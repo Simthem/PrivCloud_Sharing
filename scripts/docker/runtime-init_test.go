@@ -33,6 +33,32 @@ func TestValidateRuntimeCommand(t *testing.T) {
 	}
 }
 
+func TestHealthcheckArgument(t *testing.T) {
+	if !isHealthcheck([]string{"runtime-init", "healthcheck"}) {
+		t.Fatal("expected the health probe to be accepted")
+	}
+	for _, arguments := range [][]string{
+		{"runtime-init"},
+		{"runtime-init", "node"},
+		{"runtime-init", "healthcheck", "-e"},
+	} {
+		if isHealthcheck(arguments) {
+			t.Fatalf("unexpected health probe: %#v", arguments)
+		}
+	}
+}
+
+func TestWithoutNodeOptions(t *testing.T) {
+	kept := withoutNodeOptions([]string{
+		"BACKEND_PORT=8080",
+		"NODE_OPTIONS=--require /opt/app/backend/global-agent-bootstrap.js",
+		"NODE_OPTIONS_NOTE=kept",
+	})
+	if fmt.Sprint(kept) != "[BACKEND_PORT=8080 NODE_OPTIONS_NOTE=kept]" {
+		t.Fatalf("unexpected environment: %v", kept)
+	}
+}
+
 func TestCopyMissingConcurrent(t *testing.T) {
 	source := t.TempDir()
 	destination := t.TempDir()

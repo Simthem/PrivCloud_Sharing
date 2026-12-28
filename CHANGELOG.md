@@ -1,3 +1,73 @@
+## [1.27.1](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.27.0...v1.27.1) (2026-12-28)
+
+### Security
+
+- nodemailer 11.4.1 (CVE-2026-160626). The flaw is in its named service presets,
+  which PrivCloud does not use: the SMTP server is always set by address.
+- markdown-to-jsx 9.12.1 (CVE-2026-160210). Raw HTML was already disabled in the
+  legal texts and the text preview, so the flaw was not reachable.
+- http-proxy (CVE-2023-54429) has no fixed release and is gone. The frontend only
+  used it to relay `/api` without Caddy, mostly in development, and a small relay
+  on the Node.js HTTP client replaces it. The documentation server uses
+  http-proxy-middleware 4, which no longer needs it.
+- A confirmation to link a sign-in provider, mailed before the account changed
+  address, could still be opened from the old mailbox for 30 minutes. It is
+  now void as soon as the address changes, by the user or an administrator,
+  or once the account becomes an administrator or turns on 2FA. Links mailed
+  before this update must be requested again.
+- Node.js 24.24.0 fixes 16 vulnerabilities, 4 of them high (CVE-2026-143941,
+  CVE-2026-143942, CVE-2026-143943, CVE-2026-143948). OpenSSL 3.5.10 fixes 13
+  low severity ones. The runtime image compiles both from source, so image
+  scanners do not list them.
+- Caddy 2.11.9 fixes CVE-2026-55458 and 8 other advisories
+  (GHSA-6365-7ppr-5r92, GHSA-r766-rf9f-588h, GHSA-f278-mgc7-46j3,
+  GHSA-25cw-38mq-q7m6, GHSA-69hv-5jfc-mvmv, GHSA-jf74-f69g-hcj9,
+  GHSA-q34h-28rj-5hjm, GHSA-mgcc-cww5-fp2q). It now closes a transfer that
+  stays silent for 1 minute. The Caddyfiles raise that limit to 10 minutes, so
+  a paused upload or download still resumes.
+- fflate 0.8.4 (CVE-2026-122146, CVE-2026-142183) and highlight.js 11.13.0
+  (CVE-2026-133937) replace scanner exceptions with the upstream fixes. The
+  local ZIP limits stay in place. The picomatch exception is gone too, its
+  advisory was withdrawn.
+- glibc has no Debian fix for CVE-2026-148716 yet. It needs the resolver option
+  no-aaaa, which the image never sets, and the VEX document says so.
+- bowser 2.15.1, used by the AWS SDK of the backend, fixes a regular
+  expression denial of service (CVE-2026-156956).
+- Documentation build: domutils (GHSA-42h4-gpjh-8xhf, GHSA-qx47-vpjg-465w,
+  GHSA-f3vc-4w2g-4762, GHSA-5pwf-qwq7-cwxj, GHSA-pvqx-4ghw-x6gp,
+  GHSA-67qx-9g9r-35qr) and parse5 (GHSA-wp8c-jm64-5g84) came from cheerio,
+  which no release moves to domutils 4 or parse5 8.1.1. Docusaurus only loads
+  it for the blog feed, disabled here, so a local package with no
+  dependencies replaces it and fails the build if the blog is ever enabled.
+  Every other copy is domutils 4.1.2 and parse5 8.1.1, the Snyk exceptions
+  for the blog feed are removed, and `npm audit` is clean again.
+- postcss-selector-parser 7.1.8 in the documentation build fixes a quadratic
+  selector parsing time (GHSA-67xj-gfww-g738).
+- The container health probe ran as root every 10 seconds. With the
+  `NODE_OPTIONS` line suggested in `docker-compose.yaml`, it loaded a file the
+  application can write, so a compromised application could run code as root
+  in the container. The probe now drops to `PUID:PGID` first and ignores
+  `NODE_OPTIONS`. Remove any `healthcheck` with its own `test` from your
+  Compose file to benefit from it.
+- The application can no longer gain privileges, even in a container started
+  without the `no-new-privileges` option.
+- The container can start without root, see "Run Without Root" in the README.
+  Nothing changes for existing installs: volumes, `PUID`, `PGID` and Compose
+  files keep working as they are.
+- `docker-compose.local.yml` drops unused capabilities, and the ports of the
+  local and development Compose files only listen on `127.0.0.1`. Change them
+  if you reach these services from another machine.
+
+### Bug Fixes
+
+- A first start or a long migration no longer marks the container unhealthy
+  during the first 60 seconds.
+- Prisma 7.10.1 (from 7.9.1) fixes transactions that could run inside the one
+  of another request, and updates its dependencies.
+- SQLite writes made while another request had a transaction open joined it and
+  were lost if it rolled back. They now wait for it to end. A failed commit no
+  longer blocks the following transactions.
+
 ## [1.27.0](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.26.16...v1.27.0) (2026-12-17)
 
 ### Security

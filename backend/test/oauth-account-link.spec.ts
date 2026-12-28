@@ -271,6 +271,27 @@ testCase(
 );
 
 testCase(
+  "a mailed confirmation is void once the account changes address or rights",
+  async () => {
+    for (const change of [
+      { email: `renamed@${DOMAIN}` },
+      { isAdmin: true },
+      { totpVerified: true },
+    ]) {
+      const current = account({ emailVerifiedAt: null });
+      const { oauth, calls } = service(current);
+      await errorOf(oauth.signIn({ ...provider, email: ADDRESS }, "ip"));
+      Object.assign(current, change);
+      await assert.rejects(
+        oauth.confirmMailedLink(calls.tokens[0]),
+        /not valid/,
+      );
+      assert.equal(calls.links, 0);
+    }
+  },
+);
+
+testCase(
   "provider role claims grant and remove administrator rights without changing absent claims",
   async () => {
     for (const [initial, claim, expected] of [

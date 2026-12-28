@@ -39,6 +39,18 @@ assert.equal(
   }),
   "email or username",
 );
+for (const [index, field] of [
+  ["User_email_key", "email"],
+  ["User_username_key", "username"],
+  ["User_ldapDN_key", "email or username"],
+]) {
+  assert.equal(
+    describeUserUniqueConflict({
+      meta: { driverAdapterError: { cause: { constraint: { index } } } },
+    }),
+    field,
+  );
+}
 assert.deepEqual(createUserUniqueConflictResponse({ meta: {} }), {
   code: "user_unique_conflict",
   field: "email or username",

@@ -1,0 +1,9 @@
+{
+  "name": "@privcloud/disabled-cheerio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Inert cheerio interface for the disabled Docusaurus blog feed",
+  "main": "./index.cjs",
+  "exports": "./index.cjs",
+  "license": "MIT"
+}

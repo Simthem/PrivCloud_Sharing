@@ -1,7 +1,7 @@
 {
   "name": "privcloud-sharing-backend",
   "license": "AGPL-3.0-only",
-  "version": "1.27.0",
+  "version": "1.27.1",
   "scripts": {
     "build": "nest build",
     "postinstall": "node ../scripts/patch-picomatch.cjs && if [ -f prisma/schema.prisma ]; then prisma generate; fi",
@@ -33,9 +33,9 @@
     "@nestjs/schedule": "^6.1.1",
     "@nestjs/swagger": "^11.4.5",
     "@nestjs/throttler": "^6.8.0",
-    "@prisma/adapter-better-sqlite3": "7.9.1",
-    "@prisma/adapter-pg": "7.9.1",
-    "@prisma/client": "7.9.1",
+    "@prisma/adapter-better-sqlite3": "7.10.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "@signpdf/placeholder-pdf-lib": "^3.3.0",
     "@signpdf/signpdf": "^3.3.0",
     "@simplewebauthn/server": "^13.3.2",
@@ -62,12 +62,12 @@
     "mime-types": "^3.0.1",
     "moment": "^2.31.0",
     "nanoid": "^5.1.16",
-    "nodemailer": "10.6.7",
+    "nodemailer": "11.4.1",
     "otplib": "^13.0.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pdf-lib": "^1.17.1",
-    "prisma": "7.9.1",
+    "prisma": "7.10.1",
     "qrcode-svg": "^1.1.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
@@ -124,6 +124,7 @@
     "qs": "6.17.0",
     "validator": "^13.15.22",
     "undici": "7.30.4",
+    "bowser": "2.15.1",
     "lodash": "^4.18.1",
     "ajv": "^8.18.0",
     "eslint": {
@@ -169,8 +170,8 @@
     "argon2@0.41.1": true,
     "@scarf/scarf@1.4.0": true,
     "better-sqlite3@12.11.1": true,
-    "prisma@7.9.1": true,
-    "@prisma/engines@7.9.1": true,
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true,
     "sharp@0.35.5": true
   }
 }

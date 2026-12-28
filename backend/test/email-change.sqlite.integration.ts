@@ -7,10 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as argon from "argon2";
 import { Prisma, PrismaClient } from "@prisma/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { SerializedSqlite } from "../src/prisma/serialized-sqlite";
 import { AuthService } from "src/auth/auth.service";
 import { AuthTotpService } from "src/auth/authTotp.service";
 import { EmailChangeService } from "src/auth/emailChange.service";
+import { StepUpService } from "src/auth/stepUp.service";
 import { OAuthReauthService } from "src/auth/oauthReauth.service";
 import { OutboxEmail } from "src/email/email-outbox.crypto";
 import { UserSevice } from "src/user/user.service";
@@ -42,7 +43,7 @@ async function main() {
   const directory = await mkdtemp(join(tmpdir(), "privcloud-email-change-"));
   const database = `file:${join(directory, "account.db")}`;
   const prisma = new PrismaClient({
-    adapter: new PrismaBetterSqlite3({ url: database }),
+    adapter: new SerializedSqlite({ url: database }),
   });
   try {
     await writeFile(join(directory, "account.db"), "");
@@ -57,6 +58,17 @@ async function main() {
     );
     const password = fixtureCredentials.password;
     const encodedPassword = await argon.hash(password);
+    // A provider confirmation mailed to the current address, and an unrelated one.
+    async function confirmations(userId: string) {
+      const stepUp = new StepUpService(prisma as never);
+      await stepUp.handOver(userId, "oauth.mail:github", 60_000);
+      await stepUp.handOver(userId, "account.delete", 60_000);
+      return async () =>
+        (await prisma.stepUpGrant.findMany({ where: { userId } })).map(
+          (grant) => grant.scope,
+        );
+    }
+
     async function account(
       options: {
         passwordless?: boolean;
@@ -216,6 +228,7 @@ async function main() {
       assert.equal(f.recovery.length, 0);
       const first = order === "old" ? f.old() : f.verify();
       const second = order === "old" ? f.verify() : f.old();
+      const scopes = await confirmations(f.id);
       assert.deepEqual(await f.change.confirm(first), { changed: false });
       assert.equal(
         (await prisma.user.findUniqueOrThrow({ where: { id: f.id } })).email,
@@ -223,7 +236,9 @@ async function main() {
       );
       await assert.rejects(f.change.confirm(first));
       await assert.rejects(f.change.confirm(f.cancel()));
+      assert.equal((await scopes()).length, 2);
       assert.deepEqual(await f.change.confirm(second), { changed: true });
+      assert.deepEqual(await scopes(), ["account.delete"]);
       assert.deepEqual(await f.state(), original);
       assert.equal(
         await prisma.emailVerificationToken.count({ where: { userId: f.id } }),
@@ -442,7 +457,9 @@ async function main() {
       });
       const administrator = randomUUID();
       const replaced = `admin-${f.id}@example.test`;
+      const scopes = await confirmations(f.id);
       await users.update(f.id, { email: replaced }, administrator);
+      assert.deepEqual(await scopes(), ["account.delete"]);
       const sessions = () =>
         prisma.refreshToken.count({ where: { userId: f.id } });
       assert.equal(

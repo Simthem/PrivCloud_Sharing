@@ -3,8 +3,16 @@ services:
     image: simthem/privcloud-sharing:devV2
     container_name: privcloud-sharing
     restart: unless-stopped
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
     ports:
-      - 3000:3000
+      - "127.0.0.1:3000:3000"
     environment:
       # Local-only: force the container to use the Caddyfile that routes
       # / to the frontend and /api to the backend, without changing prod.
@@ -33,7 +41,8 @@ services:
       # - S3_DIRECT_BROWSER_UPLOAD_ADDRESSING_MODE=path
       # -- PDF PAdES Signing Certificate --
       - SIGNING_CERTIFICATE_PATH=/opt/app/backend/data/signing/certificate.p12
-      - SIGNING_CERTIFICATE_PASSWORD=XXXXXXXXXX
+      # Set the password in a .env file next to this one, not here.
+      - SIGNING_CERTIFICATE_PASSWORD=${SIGNING_CERTIFICATE_PASSWORD:-XXXXXXXXXX}
       - SIGNING_EVIDENCE_RETENTION_YEARS=${SIGNING_EVIDENCE_RETENTION_YEARS:-10}
       # - SIGNING_TSA_URL=https://freetsa.org/tsr  # RFC 3161 TSA (default)
       # - SIGNING_TSA_TRUSTED_LIST_URL=https://tsl.digital.gob.es/TSL.xml  # daily check of a qualified TSA, trace e-mailed to admins

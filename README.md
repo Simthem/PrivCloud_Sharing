@@ -301,6 +301,29 @@ use the unambiguous root command:
 npm run db:compose:migrate
 ```
 
+### Run Without Root
+
+The container starts as root only to give the mounted folders to `PUID:PGID`
+(`1000:1000` by default). It then drops every privilege for good: the
+application, the migrations and the health probe never run as root. This start
+is the default because Docker creates a missing `./data` folder as root, which
+an unprivileged container could not write to.
+
+To start without root at all, prepare the folder once:
+
+```bash
+docker compose down
+mkdir -p data/images
+sudo chown -R 1000:1000 data
+```
+
+Then edit the service in `docker-compose.yaml`: uncomment
+`user: "1000:1000"`, delete the `cap_add` list and run `docker compose up -d`.
+With this setting `PUID` and `PGID` are ignored. Use the IDs of the owner of
+the folder in `user` if they are not `1000:1000`. Caddy then logs that it
+cannot save its own state, which has no effect here since it holds no
+certificate.
+
 ### Local Development Build
 
 ```bash
@@ -311,7 +334,7 @@ docker compose up -d
 The default `Dockerfile` uses OpenSSL/Node builder cache images pinned by
 registry manifest digest. The cache registry for this repository is
 `simthem/privcloud-sharing`. Refresh the caches from `Dockerfile.full-build`, whose
-exported stages contain verified OpenSSL 3.5.9 LTS and Node.js 24.22.3 builds
+exported stages contain verified OpenSSL 3.5.10 LTS and Node.js 24.24.0 builds
 and upgraded Debian packages:
 
 ```bash
@@ -335,7 +358,7 @@ Rebuild the exported stages without cache to refresh Debian security updates.
 
 For a local build with an already loaded Node builder cache, map the pinned
 reference to it with
-`--build-context simthem/privcloud-sharing:node-builder-cache@sha256:<NODE_BUILDER_SHA256>=docker-image://privcloud-node-builder:24.22.3-local`.
+`--build-context simthem/privcloud-sharing:node-builder-cache@sha256:<NODE_BUILDER_SHA256>=docker-image://privcloud-node-builder:24.24.0-local`.
 The Dockerfile checks the Node and OpenSSL versions and shared-library paths.
 For a release build, set the reference to the verified registry manifest digest.
 
@@ -581,9 +604,16 @@ PDF signing requires a P12/PFX certificate:
 ```yaml
 environment:
   - SIGNING_CERTIFICATE_PATH=/opt/app/backend/data/signing/certificate.p12
-  - SIGNING_CERTIFICATE_PASSWORD=change-me
+  - SIGNING_CERTIFICATE_PASSWORD=${SIGNING_CERTIFICATE_PASSWORD}
   - SIGNING_EVIDENCE_RETENTION_YEARS=10
   # - SIGNING_TSA_URL=https://freetsa.org/tsr
+```
+
+Put the password in a `.env` file next to `docker-compose.yaml`, between single
+quotes so that a `$` is kept as is, and run `chmod 600 .env`:
+
+```bash
+SIGNING_CERTIFICATE_PASSWORD='change-me'
 ```
 
 Generate the seal certificate with `scripts/generate-signing-cert.sh`. It

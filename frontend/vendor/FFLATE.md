@@ -1,9 +1,8 @@
 # ZIP extraction limits
 
-The frontend pins `fflate` 0.8.3 and applies
-`scripts/patch-fflate.cjs` during installation and before development or production builds. CVE-2026-122146 concerns
-`unzipSync` and `unzip`: they allocate from archive-declared output sizes.
-There is no published upstream fix in the reviewed release.
+The frontend pins `fflate` 0.8.4 and applies
+`scripts/patch-fflate.cjs` during installation and before development or production builds. That release fixes CVE-2026-122146 and CVE-2026-142183. It still accepts up to
+1,032 output bytes per compressed byte, so the guard below keeps absolute limits.
 
 The local guard checks the complete ZIP directory before either API can
 allocate output buffers or start decompression workers. Limits per extraction:
@@ -38,14 +37,9 @@ node --test test/fflate-security.test.mjs
 ```
 
 Restart the development process or rebuild before serving updated bundles.
-The regression suite intercepts the original oversized allocation without
-performing it, checks rejection before allocation in the guarded APIs, and
-exercises normal extraction, workers, filters and large streamed ZIP creation.
+The regression suite checks rejection before allocation and exercises normal extraction, workers, filters and large streamed ZIP creation.
 
-This is a local mitigation, not an upstream version upgrade. The package
-version remains 0.8.3, and a dependency scanner may continue reporting the CVE.
-Do not hide that finding or claim a clean scan without new scanner evidence.
-Review this patch when an upstream fixed release becomes available.
+Review the guard and its source fingerprints with every `fflate` upgrade.
 
 References: [original disclosure](https://github.com/ictrun/java/issues/9),
 [upstream releases](https://github.com/101arrowz/fflate/releases).

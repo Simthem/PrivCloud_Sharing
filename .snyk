@@ -8,28 +8,6 @@
 version: v1.25.0
 
 ignore:
-  # Local allocation guard, reviewed until the next upstream release.
-  SNYK-JS-FFLATE-22392372:
-    - "* > fflate@0.8.3":
-        reason: >
-          This repository patches fflate 0.8.3 before use. Whole-archive ZIP
-          extraction checks entry, total-size and worker limits before allocation.
-          Source fingerprints and frontend/test/fflate-security.test.mjs verify
-          all six entry points. Builds fail if the guard is missing or altered.
-          This exception covers the local patch, not the upstream npm artifact.
-        expires: "2027-01-07T00:00:00.000Z"
-
-  # ZIP64 entry count loop, refused by the same local guard.
-  SNYK-JS-FFLATE-23401432:
-    - "* > fflate@0.8.3":
-        reason: >
-          No fflate release fixes this loop. The local ZIP preflight refuses
-          ZIP64 locators, more than 1024 entries and a central directory that
-          does not end at the end record before unzipSync or unzip iterate.
-          frontend/test/fflate-security.test.mjs rejects the 98-byte ZIP64
-          count archive in all six entry points, sync and async.
-        expires: "2027-01-07T00:00:00.000Z"
-
   # No pg-protocol release neutralizes NUL bytes in startup parameters.
   SNYK-JS-PGPROTOCOL-23400642:
     - "* > pg-protocol@1.15.0":
@@ -50,16 +28,6 @@ ignore:
           one appears in frontend/src.
         expires: "2027-01-16T00:00:00.000Z"
 
-  SNYK-JS-HIGHLIGHTJS-22744612:
-    - "* > highlight.js@11.12.0":
-        reason: >
-          No highlight.js release fixes this ReDoS. Code previews highlight in a
-          worker stopped after 3 seconds. The livescript, scilab and stan
-          grammars are not registered, and bash, C#, Perl and the grammars
-          embedding them are highlighted only up to 8 KiB (about 200 ms worst
-          case). frontend/test/code-preview.test.mjs verifies both limits.
-        expires: "2026-12-24T00:00:00.000Z"
-
   # chi has no fixed release. Caddy links only the chi router through
   # smallstep/certificates and the Docker build fails if RedirectSlashes is
   # ever linked into the binary.
@@ -69,19 +37,6 @@ ignore:
           The vulnerable RedirectSlashes middleware is not present in the Caddy
           binary. The Docker build verifies it and fails otherwise.
         expires: "2027-05-09T00:00:00.000Z"
-  # HIGH: picomatch single-branch repeated-extglob ReDoS (CVE-2026-112366).
-  # No fixed npm release exists yet: 4.0.7 is both latest and affected. Every
-  # install runs the fail-closed local source patch and its PoC regression, and the
-  # final image embeds that patched code inside Next and contains no standalone
-  # picomatch package. Remove this metadata-only suppression when upstream ships.
-  SNYK-JS-PICOMATCH-21248802:
-    - "*":
-        reason: &picomatchLocalPatchReason >
-          Upstream has no fixed npm release. PrivCloud patches every installed
-          4.0.7 copy with a source-shape assertion and regression test, then
-          excludes the npm package from the runtime image.
-        expires: &picomatchLocalPatchExpiry "2027-03-11T00:00:00.000Z"
-
   # LOW x7: Debian and glibc upstream classify these legacy reports as
   # unimportant or standard behavior. The distroless runtime has no FTP/glob
   # service, setuid program or user-selectable loader environment.
@@ -130,37 +85,6 @@ ignore:
           WithDisableHTTPMethodOverride() during the verified Docker build.
           The vulnerable header-controlled method rewrite is disabled.
         expires: "2027-09-10T00:00:00.000Z"
-
-  # cheerio 1.0.0-rc.12 only serves the blog feed, which the docs disable.
-  SNYK-JS-DOMUTILS-23745866:
-    - "* > domutils@3.2.2":
-        reason: &cheerioBlogFeedReason >
-          Only cheerio 1.0.0-rc.12 of @docusaurus/plugin-content-blog keeps
-          domutils 3.2.2, since no cheerio release supports domutils 4. The
-          docs set blog: false, so the blog feed never loads cheerio, and the
-          static site is built from repository Markdown only. Every other
-          docs copy is overridden to domutils 4.1.2.
-        expires: &cheerioBlogFeedExpiry "2027-03-05T00:00:00.000Z"
-  SNYK-JS-DOMUTILS-23745867:
-    - "* > domutils@3.2.2":
-        reason: *cheerioBlogFeedReason
-        expires: *cheerioBlogFeedExpiry
-  SNYK-JS-DOMUTILS-23745869:
-    - "* > domutils@3.2.2":
-        reason: *cheerioBlogFeedReason
-        expires: *cheerioBlogFeedExpiry
-  SNYK-JS-DOMUTILS-23745872:
-    - "* > domutils@3.2.2":
-        reason: *cheerioBlogFeedReason
-        expires: *cheerioBlogFeedExpiry
-  SNYK-JS-DOMUTILS-23745877:
-    - "* > domutils@3.2.2":
-        reason: *cheerioBlogFeedReason
-        expires: *cheerioBlogFeedExpiry
-  SNYK-JS-DOMUTILS-23745880:
-    - "* > domutils@3.2.2":
-        reason: *cheerioBlogFeedReason
-        expires: *cheerioBlogFeedExpiry
 
 # ---------------------------------------------------------------------------
 # EXCLUDED FROM SNYK CODE

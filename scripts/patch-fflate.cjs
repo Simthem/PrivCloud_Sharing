@@ -4,20 +4,20 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const MARKER = "CVE-2026-122146: bound ZIP extraction before allocation";
+const MARKER = "Bound ZIP extraction before allocation";
 const ORIGINAL_HASHES = {
   "esm/browser.js":
-    "b7ca4450b19559a1d50eb381adcee94b82449674be4cd17789d9beba7e6122a1",
+    "5b481cfde32ce03ade6f88e8be3561ffacb56962ae4451da4506b0ed3a6c378c",
   "esm/index.mjs":
-    "8d75534a30a0580608e1271c13d70943ed4cd3589fddff7b1197748036a5116e",
+    "bbf9aea1da4313c2cdba6d808881f180adb8a9e41b9e21c03572496275106ff5",
   "lib/browser.cjs":
-    "cbe7f75f83e0ca95ec7f3854fcdc8f854f488485d0ecf03c3a0a7ff29765c690",
+    "0a2a1c90621ef455ab455a0eaa141fddb002a6770bc7978d362fb8c2d187ba86",
   "lib/node.cjs":
-    "befa44cd80a1da830179db9e57930050a2e460ca3df13f0b05f83f52b1491818",
+    "079cdfff1df5f069af1899dc761f5fd0b1bce06808c9bb0bad1f465943ce066f",
   "lib/index.cjs":
-    "36967d6a4576f414f5a3611cfc866fa4245c05582048332ac139a174c63d56e0",
+    "a833f1b889ae5edd26f296d33b40a440def41f25c2d1ea94fc0144c4d6df2216",
   "umd/index.js":
-    "462ef8041fc970e3615a20a9dd2b2e3047a073b2da729ef4f02b634bba8b7b83",
+    "f1207c7b7730d0138d47f46498c8fcfbf55dcfd0a9c76aeafa3c9c1d8b0abc60",
 };
 
 // This function is embedded in each distributed entry point. It must be standalone.
@@ -158,11 +158,11 @@ function transform(source, filename) {
     return source
       .replace("return _e}", `${helper("umd")}return _e}`)
       .replace(
-        "_e.unzip=zn,_e.unzipSync=kn;",
+        "_e.unzip=Sn,_e.unzipSync=An;",
         "_e.unzip=unzip,_e.unzipSync=unzipSync;",
       )
-      .replace("function zn(", "function unzipUnchecked(")
-      .replace("function kn(", "function unzipSyncUnchecked(");
+      .replace("function Sn(", "function unzipUnchecked(")
+      .replace("function An(", "function unzipSyncUnchecked(");
   }
   const prefix = filename.startsWith("esm/") ? "export " : "";
   const asyncAnchor = `${prefix}function unzip(data, opts, cb) {`;
@@ -193,10 +193,10 @@ function assertPatchedSource(source, filename) {
     original = original
       .replace(
         "_e.unzip=unzip,_e.unzipSync=unzipSync;",
-        "_e.unzip=zn,_e.unzipSync=kn;",
+        "_e.unzip=Sn,_e.unzipSync=An;",
       )
-      .replace("function unzipUnchecked(", "function zn(")
-      .replace("function unzipSyncUnchecked(", "function kn(");
+      .replace("function unzipUnchecked(", "function Sn(")
+      .replace("function unzipSyncUnchecked(", "function An(");
   } else {
     const prefix = format === "esm" ? "export " : "";
     original = original
@@ -268,7 +268,7 @@ function patchInstalledFflate() {
     assert.equal(manifest.name, "fflate");
     assert.equal(
       manifest.version,
-      "0.8.3",
+      "0.8.4",
       "Review the fflate patch for this version",
     );
     for (const filename of Object.keys(ORIGINAL_HASHES)) {

@@ -24,6 +24,17 @@ test("the backend installs its locked Undici security version", () => {
   assert.equal(installedVersion, manifest.overrides.undici);
 });
 
+test("the AWS SDK uses the bowser version without the ReDoS", () => {
+  // CVE-2026-156956 / SNYK-JS-BOWSER-24652762, fixed in 2.15.0
+  const manifest = readJson("package.json");
+  const lock = readJson("package-lock.json");
+  const installedVersion = loadPackage("bowser/package.json").version;
+  assert.equal(installedVersion, lock.packages["node_modules/bowser"].version);
+  assert.equal(installedVersion, manifest.overrides.bowser);
+  const [major, minor] = installedVersion.split(".").map(Number);
+  assert.ok(major > 2 || (major === 2 && minor >= 15), installedVersion);
+});
+
 test("qs safely round-trips constructor-shaped plain objects", () => {
   const parsed = qs.parse("x%5Bconstructor%5D%5BisBuffer%5D=y", {
     plainObjects: true,
@@ -98,6 +109,13 @@ test("nodemailer strips comments from recipient addresses while composing MIME o
   assert.match(mime, /To: Alice <alice@example\.test>/);
   assert.match(mime, /Subject: Offline mail regression/);
   assert.match(mime, /filename=note\.txt/);
+});
+
+test("nodemailer requires STARTTLS for its preset services", () => {
+  const { transporter } = nodemailer.createTransport({
+    service: "Outlook365",
+  }) as unknown as { transporter: { options: { requireTLS?: boolean } } };
+  assert.equal(transporter.options.requireTLS, true);
 });
 
 test("nodemailer bounds padded SMTP AUTH parsing and matches whole method names", () => {

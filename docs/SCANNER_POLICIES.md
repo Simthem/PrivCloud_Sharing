@@ -1,22 +1,15 @@
 # Scanner policies
 
-## Locally patched fflate
+## ZIP limits on top of fflate
 
-SNYK-JS-FFLATE-22392372 / CVE-2026-122146 affects the upstream fflate 0.8.3
-artifact. This repository applies a local ZIP allocation guard. It does not
-claim that the npm release is fixed.
-
-The root and frontend `.snyk` files share one exception limited to dependency
-paths ending in `fflate@0.8.3`. It expires on 2026-11-25. The root policy is
-used by scans with `--policy-path=.snyk`, including container scans. The
-frontend policy covers scans that discover `frontend/package-lock.json`
-directly. Other versions, findings and packages keep their normal treatment.
+fflate 0.8.4 fixes CVE-2026-122146 and CVE-2026-142183, so no scanner policy
+mentions it. The repository keeps a local guard with absolute ZIP limits.
 
 Installation and prebuild hooks verify all six fflate entry points, including
 cached Docker builders. Frontend tests reproduce excessive size declarations
 without allocating the requested memory, verify worker limits, and check
-legitimate extraction and streamed ZIP creation. They also check policy parity,
-VEX scope and the release workflow. The release gate runs them as part of its frontend suite.
+legitimate extraction and streamed ZIP creation. They also check that no
+exception remains and the release workflow. The release gate runs them as part of its frontend suite.
 
 Run the focused checks after installing the locked dependencies:
 
@@ -25,17 +18,14 @@ cd frontend
 node --test test/fflate-security.test.mjs
 ```
 
-Review the exception by its expiry and whenever the guard, build hooks,
-extraction paths or fflate version changes. Remove it when replacing the local
-patch with a reviewed upstream fix. An unpatched npm artifact is not covered.
+Review the guard whenever the build hooks, extraction paths or fflate version
+change.
 
 ## Docker Scout and other VEX consumers
 
-The OpenVEX document records `not_affected` with
-`inline_mitigations_already_exist` only for this repository's patched copy of
-`pkg:npm/fflate@0.8.3`. Its impact statement records the bounds, evidence and
-2026-11-25 review date. OpenVEX has no automatic expiry equivalent to `.snyk`.
-Update or withdraw the statement after reassessment.
+The OpenVEX document lists the findings that do not affect the image, with the
+evidence for each one. OpenVEX has no automatic expiry equivalent to `.snyk`.
+Update or withdraw a statement after reassessment.
 
 Both Dockerfiles copy the complete document into the final image as
 `/usr/share/security/privcloud.vex.json`. Scout can discover this file in images
@@ -56,11 +46,28 @@ docker scout attestation add --file .docker/vex.json --predicate-type https://op
 ```
 
 No registry attestation is added by these source changes. Scanners that do not
-consume OpenVEX can still report the unchanged upstream version. Do not disable
+consume OpenVEX can still report these findings. Do not disable
 their entire package scan to hide that result.
 
 References: [Snyk ignore policy](https://docs.snyk.io/developer-tools/snyk-cli/commands/ignore),
 [Docker Scout OpenVEX](https://docs.docker.com/scout/how-tos/create-exceptions-vex/).
+
+## Root start of the container
+
+KICS reports four points on the image and `docker-compose.yaml`. No exception
+hides them, they are kept so that existing installs still start:
+
+- `USER 0` in both Dockerfiles: `runtime-init` gives the mounted folders to
+  `PUID:PGID`, then drops to that identity. With `USER 1000`, a new install
+  restarts in a loop because Docker creates `./data` as root, and an install
+  with another `PUID` loses access to its data.
+- `CHOWN`, `SETUID` and `SETGID` in `cap_add`: the only capabilities this step
+  needs. The application holds none, and can no longer gain any.
+- The password `XXXXXXXXXX`: a placeholder, not a secret. It stays the default
+  because a certificate may have been created with it. The real password goes in
+  `.env`.
+
+"Run Without Root" in the README removes the first two.
 
 ## Historical JWT claim recovery
 

@@ -128,14 +128,14 @@ const asyncUnzip = (api, bytes, options) =>
     );
   });
 
-test("the installation pins 0.8.3 and verifies every guarded public entry point", () => {
+test("the installation pins 0.8.4 and verifies every guarded public entry point", () => {
   const manifest = JSON.parse(
     readFileSync(path.join(root, "package.json"), "utf8"),
   );
   const lock = JSON.parse(
     readFileSync(path.join(root, "package-lock.json"), "utf8"),
   );
-  assert.equal(manifest.dependencies.fflate, "0.8.3");
+  assert.equal(manifest.dependencies.fflate, "0.8.4");
   assert.match(
     manifest.scripts.postinstall,
     /node \.\.\/scripts\/patch-fflate\.cjs/,
@@ -147,8 +147,8 @@ test("the installation pins 0.8.3 and verifies every guarded public entry point"
       ),
     );
   }
-  assert.equal(lock.packages[""].dependencies.fflate, "0.8.3");
-  assert.equal(lock.packages["node_modules/fflate"].version, "0.8.3");
+  assert.equal(lock.packages[""].dependencies.fflate, "0.8.4");
+  assert.equal(lock.packages["node_modules/fflate"].version, "0.8.4");
   for (const [filename] of cases)
     assertPatchedSource(
       readFileSync(path.join(packageRoot, filename), "utf8"),
@@ -178,11 +178,11 @@ test("declared per-entry, cumulative and ZIP64 sizes are rejected by all sync an
   }
 });
 
-test("the original allocation is intercepted without allocating it; the guard allocates nothing", () => {
+test("upstream and the guard both refuse an impossible size without allocating it", () => {
   const { api, allocations } = instrument();
   const bytes = declared(archive(), 1024 ** 3);
-  assert.throws(() => api.control(bytes), /allocation intercepted/);
-  assert.ok(allocations.includes(1024 ** 3));
+  assert.throws(() => api.control(bytes), /invalid zip data/);
+  assert.ok(allocations.every((size) => size <= 1024 * 1024));
   allocations.length = 0;
   assert.throws(() => api.unzipSync(bytes), /ZIP extraction exceeds limits/);
   assert.deepEqual(allocations, []);
@@ -380,7 +380,7 @@ test("the patcher is idempotent and fails closed on altered files, versions and 
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     writeFileSync(
       manifestPath,
-      JSON.stringify({ ...manifest, version: "0.8.4" }),
+      JSON.stringify({ ...manifest, version: "0.8.5" }),
     );
     assert.notEqual(run().status, 0);
     rmSync(destination, { recursive: true });
@@ -408,29 +408,9 @@ test("both Docker paths copy and recheck the guard in dependency and cached-buil
   }
 });
 
-test("scanner exceptions cover only the reviewed fflate version and expire together", () => {
-  const issue = "SNYK-JS-FFLATE-22392372";
-  const policies = ["../.snyk", ".snyk"].map((name) =>
-    require("yaml").parse(readFileSync(path.join(root, name), "utf8")),
-  );
-  const rules = policies.map((policy) => policy.ignore[issue]);
-  assert.deepEqual(rules[0], rules[1]);
-  assert.equal(rules[0].length, 1);
-  assert.deepEqual(Object.keys(rules[0][0]), ["* > fflate@0.8.3"]);
-  const rule = rules[0][0]["* > fflate@0.8.3"];
-  assert.match(rule.expires, /^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/);
-  assert.ok(Number.isFinite(Date.parse(rule.expires)));
-  assert.match(rule.reason, /all six entry points/);
-  assert.match(rule.reason, /not the upstream npm artifact/);
-  const loopRules = policies.map(
-    (policy) => policy.ignore["SNYK-JS-FFLATE-23401432"],
-  );
-  assert.deepEqual(loopRules[0], loopRules[1]);
-  assert.deepEqual(Object.keys(loopRules[0][0]), ["* > fflate@0.8.3"]);
-  assert.equal(loopRules[0][0]["* > fflate@0.8.3"].expires, rule.expires);
-});
-
-test("runtime images carry the version-scoped VEX with the local mitigation", () => {
+test("scanner policies and the VEX carry no exception for the fixed release", () => {
+  for (const name of ["../.snyk", ".snyk"])
+    assert.doesNotMatch(readFileSync(path.join(root, name), "utf8"), /fflate/i);
   const dockerRoot = path.join(root, "../.docker");
   const vexName = existsSync(path.join(dockerRoot, "privcloud.vex.json"))
     ? "privcloud.vex.json"
@@ -439,11 +419,7 @@ test("runtime images carry the version-scoped VEX with the local mitigation", ()
     readFileSync(path.join(dockerRoot, vexName), "utf8"),
   );
   assert.equal(document["@context"], "https://openvex.dev/ns/v0.2.0");
-  const statements = document.statements.filter(
-    (item) => item.vulnerability.name === "CVE-2026-122146",
-  );
-  assert.equal(statements.length, 1);
-  const statement = statements[0];
+  assert.doesNotMatch(JSON.stringify(document), /fflate/i);
   const scout = JSON.parse(
     readFileSync(path.join(root, "../package.json"), "utf8"),
   ).scripts["security:scout"];
@@ -451,31 +427,6 @@ test("runtime images carry the version-scoped VEX with the local mitigation", ()
   assert.ok(scout.includes("--vex-author='PrivCloud Security Team'"));
   assert.ok(scout.includes("--only-vex-affected"));
   assert.ok(scout.includes("--exit-code"));
-  assert.deepEqual(statement.products, [{ "@id": "pkg:npm/fflate@0.8.3" }]);
-  assert.equal(statement.status, "not_affected");
-  assert.equal(statement.justification, "inline_mitigations_already_exist");
-  assert.match(
-    statement.impact_statement,
-    /Only the fflate 0\.8\.3 copies patched by this repository/,
-  );
-  assert.match(statement.impact_statement, /32 MiB/);
-  assert.match(statement.impact_statement, /64 MiB/);
-  assert.match(statement.impact_statement, /upstream npm artifact is fixed/);
-  const policy = require("yaml").parse(
-    readFileSync(path.join(root, ".snyk"), "utf8"),
-  );
-  const expiry = policy.ignore["SNYK-JS-FFLATE-22392372"][0][
-    "* > fflate@0.8.3"
-  ].expires.slice(0, 10);
-  assert.ok(statement.impact_statement.includes(`Reassess by ${expiry}`));
-  const loop = document.statements.filter(
-    (item) => item.vulnerability.name === "CVE-2026-142183",
-  );
-  assert.equal(loop.length, 1);
-  assert.deepEqual(loop[0].products, statement.products);
-  assert.equal(loop[0].status, "not_affected");
-  assert.equal(loop[0].justification, "inline_mitigations_already_exist");
-  assert.ok(loop[0].impact_statement.includes(`Reassess by ${expiry}`));
   for (const name of ["Dockerfile", "Dockerfile.full-build"]) {
     const runtime = readFileSync(path.join(root, "..", name), "utf8").split(
       " AS runner\n",

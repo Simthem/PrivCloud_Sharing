@@ -29,7 +29,7 @@ test("the frontend locks fixed Next.js, Axios, DOMPurify, follow-redirects, high
     ["next", "16.5.2"],
     ["axios", "1.22.0"],
     ["dompurify", "3.5.0"],
-    ["highlight.js", "11.12.0"],
+    ["highlight.js", "11.13.0"],
     ["follow-redirects", "1.16.2"],
     ["undici", "7.30.4"],
   ]) {
@@ -205,4 +205,31 @@ test("no request reaches the Axios data: URL size check of CVE-2026-151520", () 
       file,
     );
   }
+});
+
+test("Markdown from users cannot run scripts through custom elements", async () => {
+  assertFixedVersion(
+    frontendLock.packages["node_modules/markdown-to-jsx"].version,
+    "9.10.6",
+  );
+  const [{ default: Markdown }, { createElement }, { renderToStaticMarkup }] =
+    await Promise.all([
+      import("markdown-to-jsx"),
+      import("react"),
+      import("react-dom/server"),
+    ]);
+  const render = (text, options) =>
+    renderToStaticMarkup(createElement(Markdown, { options }, text));
+  const payload = "<x-a onfocus={alert(1)} autofocus tabindex=1>hi</x-a>";
+  assert.doesNotMatch(render(payload), /onfocus/i);
+  assert.doesNotMatch(
+    render(payload, { disableParsingRawHTML: true }),
+    /<x-a/i,
+  );
+  assert.doesNotMatch(render("[a](javascript:alert(1))"), /javascript:/i);
+});
+
+test("the unmaintained http-proxy of CVE-2023-54429 is not installed", () => {
+  for (const name of ["http-proxy", "next-http-proxy-middleware"])
+    assert.equal(frontendLock.packages[`node_modules/${name}`], undefined);
 });

@@ -212,8 +212,13 @@ function administeredAccount() {
   const purged: string[] = [];
   const logs: string[] = [];
   const table = (name: string) => ({
-    deleteMany: async ({ where }: { where: { userId: string } }) => {
-      purged.push(`${name}:${where.userId}`);
+    deleteMany: async ({
+      where,
+    }: {
+      where: { userId: string; scope?: { startsWith: string } };
+    }) => {
+      const scope = where.scope ? `:${where.scope.startsWith}` : "";
+      purged.push(`${name}:${where.userId}${scope}`);
     },
   });
   const tx = {
@@ -323,6 +328,7 @@ testCase(
       "reset:u",
       "email-change:u",
       "verification:u",
+      "confirmation:u:oauth.mail:",
     ]);
     assert.deepEqual(address.logs, [
       "Administrator admin changed the email address of user u",

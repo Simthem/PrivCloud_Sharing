@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as argon from "argon2";
 import { PrismaClient } from "@prisma/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { SerializedSqlite } from "../src/prisma/serialized-sqlite";
 import { AuthService } from "src/auth/auth.service";
 import { AuthTotpService } from "src/auth/authTotp.service";
 
@@ -32,7 +32,7 @@ async function main() {
     throw error;
   }
   const prisma = new PrismaClient({
-    adapter: new PrismaBetterSqlite3({ url: connectionString }),
+    adapter: new SerializedSqlite({ url: connectionString }),
   });
   const password = await argon.hash("right-password");
 

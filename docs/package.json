@@ -1,7 +1,7 @@
 {
   "name": "pingvindocs",
   "license": "AGPL-3.0-only",
-  "version": "1.27.0",
+  "version": "1.27.1",
   "private": true,
   "scripts": {
     "docusaurus": "docusaurus",
@@ -33,7 +33,8 @@
     "patch-package": "^8.0.1",
     "braces": "file:./vendor/brace-patterns",
     "update-notifier": "file:./vendor/disabled-update-notifier",
-    "deepmerge": "file:./vendor/safe-deepmerge"
+    "deepmerge": "file:./vendor/safe-deepmerge",
+    "cheerio": "file:./vendor/disabled-cheerio"
   },
   "browserslist": {
     "production": [
@@ -54,10 +55,8 @@
     "domutils": "4.1.2",
     "css-select": "7.0.0",
     "css-what": "8.1.0",
-    "cheerio": {
-      "css-select": "5.2.2",
-      "domutils": "3.2.2"
-    },
+    "parse5": "8.1.1",
+    "cheerio": "$cheerio",
     "cross-spawn": "7.1.1",
     "minimatch": "11.0.10",
     "serialize-javascript": "^7.1.3",
@@ -68,7 +67,7 @@
     "fast-uri": "3.1.9",
     "postcss": ">=8.5.23",
     "@babel/plugin-transform-modules-systemjs": ">=7.29.4",
-    "http-proxy-middleware": "^3.0.6",
+    "http-proxy-middleware": "^4.2.2",
     "webpack": "5.105.0",
     "webpack-dev-server": ">=5.2.6",
     "webpack-dev-middleware": "^8.3.0",
@@ -86,7 +85,7 @@
     "update-notifier": "$update-notifier",
     "deepmerge": "$deepmerge",
     "tinypool": "2.1.2",
-    "postcss-selector-parser": "7.1.6",
+    "postcss-selector-parser": "7.1.8",
     "joi": "17.13.9",
     "follow-redirects": ">=1.16.2"
   },

@@ -6,9 +6,9 @@
 # changes the build only once its new digest is reviewed here. Another cache
 # image needs its own digest argument too.
 ARG OPENSSL_BUILDER_IMAGE=simthem/privcloud-sharing:openssl-builder-cache
-ARG OPENSSL_BUILDER_SHA256=d122f209ed8940be51f03484db12bfc013d4c16fc3369785b61018f4ad5e22f5
+ARG OPENSSL_BUILDER_SHA256=50700b036d3b2fed33ef253f88e3e84b0064f3b93b69e593c3ec4de6d7be0d64
 ARG NODE_BUILDER_IMAGE=simthem/privcloud-sharing:node-builder-cache
-ARG NODE_BUILDER_SHA256=aabf5dbaee701c5b708874efaaabd1aa07c15d191f1458e20be8bc2637d1bb8e
+ARG NODE_BUILDER_SHA256=357cdf6e195f04e6ac239de13e0d1dd7d46beb789fe70fb44076792f5acaac46
 
 # ---------------------------
 # Stage 0: Build Caddy from source with patched Go dependencies
@@ -29,10 +29,10 @@ ARG NODE_BUILDER_SHA256=aabf5dbaee701c5b708874efaaabd1aa07c15d191f1458e20be8bc26
 # + CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049 et
 # + CVE-2026-97053 (net/http, http2, mime), corrigés par Go 1.26.12.
 # + CVE-2026-97050 (HIGH, encoding/json), corrigé par Go 1.27.5.
-# Caddy 2.11.3 requis pour fixer CVE-2026-30851 (HIGH), CVE-2026-30852 (MEDIUM),
+# Caddy 2.11.9, corrige aussi CVE-2026-30851 (HIGH), CVE-2026-30852 (MEDIUM),
 # CVE-2026-45135 (HIGH - FastCGI splitPos), CVE-2026-45692 (MEDIUM - Admin /config bypass),
-# GHSA-gx7w-56w6-g48x (MEDIUM - PKI path matching bypass).
-# GHSA-wwhq-w58m-w29c (MEDIUM - CVE-2026-30852 fix bypass) - status: affected, no fix yet.
+# GHSA-gx7w-56w6-g48x (MEDIUM - PKI path matching bypass) et
+# GHSA-wwhq-w58m-w29c (MEDIUM - CVE-2026-30852 fix bypass).
 # Official Go release on the pinned Debian base.
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS go-toolchain
 ARG TARGETARCH
@@ -56,15 +56,15 @@ RUN apt-get update && \
 
 FROM go-toolchain AS caddy-builder
 WORKDIR /caddy
-# Pin the exact commit behind the reviewed v2.11.4 tag and verify the archive
+# Pin the exact commit behind the reviewed v2.11.9 tag and verify the archive
 # before any source from it is executed by the Go toolchain. When GitHub is
 # unavailable, the same tag comes from the Go module proxy, checked against
 # sum.golang.org and the pinned h1 hash.
-RUN CADDY_SOURCE_URL=https://github.com/caddyserver/caddy/archive/e2eee6a7fce366321294c9c2a79f3146891dcbdf.tar.gz && \
-    CADDY_MODULE=github.com/caddyserver/caddy/v2@v2.11.4 && \
-    CADDY_MODULE_SUM='h1:XKxkMTgNSizEvKG6QHue6cAsFOteU2qA61w2tKkCWi0=' && \
+RUN CADDY_SOURCE_URL=https://github.com/caddyserver/caddy/archive/0d98caea58f794f88e709b1bef2880996a471bca.tar.gz && \
+    CADDY_MODULE=github.com/caddyserver/caddy/v2@v2.11.9 && \
+    CADDY_MODULE_SUM='h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=' && \
     if curl -fsSL --retry 2 --retry-all-errors --retry-delay 5 --connect-timeout 20 --max-time 60 "$CADDY_SOURCE_URL" -o /tmp/caddy.tar.gz && \
-       echo '4fc5abefc3f1699e928c6a5bb763da461cbb150d74be7353058c3433363efc9f9932383469664a435bc6c053021b30f1198c643d168e0a4bcf492ee1d1e99dcb  /tmp/caddy.tar.gz' | sha512sum -c -; then \
+       echo 'bdbcdd2fab1f2626eb47e068757137281b6330729c08b34c547820495b02c2410213bbb4f0858b69b6d569d5cc92d70618fa7cfba491fb3312ec5742e32e0bc6  /tmp/caddy.tar.gz' | sha512sum -c -; then \
       tar xzf /tmp/caddy.tar.gz -C . --strip-components=1; \
     else \
       echo "GitHub archive unavailable, using the Go module proxy" && \
@@ -76,14 +76,6 @@ RUN CADDY_SOURCE_URL=https://github.com/caddyserver/caddy/archive/e2eee6a7fce366
     fi && \
     rm -f /tmp/caddy.tar.gz && \
     test -f cmd/caddy/main.go && test -f modules/caddyhttp/celmatcher.go
-# Backport the two source changes from upstream Caddy commit b2693fb so the
-# v2.11.4 tag compiles against cel-go 0.29.x. Assertions make this fail closed
-# if the pinned Caddy source no longer matches the reviewed patch.
-RUN test "$(grep -Fc '[]interpreter.Interpretable{reqAttr}' modules/caddyhttp/celmatcher.go)" = "2" \
-    && sed -i 's/\[\]interpreter\.Interpretable{reqAttr}/[]interpreter.InterpretableV2{reqAttr}/g' \
-        modules/caddyhttp/celmatcher.go \
-    && test "$(grep -Fc '[]interpreter.InterpretableV2{reqAttr}' modules/caddyhttp/celmatcher.go)" = "2" \
-    && ! grep -Fq '[]interpreter.Interpretable{reqAttr}' modules/caddyhttp/celmatcher.go
 # Force patched vulnerable dependencies.
 # CVE-2026-33186 (CVSS 9.1, CRITICAL) : google.golang.org/grpc < 1.79.3
 # GHSA-hrxh-6v49-42gf (CVSS 8.8, HIGH) : google.golang.org/grpc < 1.82.1
@@ -100,7 +92,7 @@ RUN test "$(grep -Fc '[]interpreter.Interpretable{reqAttr}' modules/caddyhttp/ce
 # CVE-2026-33815 (CVSS 9.8, CRITICAL) : pgx/v5 pgproto3 OOB write -- NO upstream fix (all versions).
 #   VEX not_affected: pgx is a transitive dep of Caddy via smallstep/certificates;
 #   Caddy never connects to PostgreSQL, vulnerable code is dead. See .docker/vex.json.
-# CVE-2026-33817 (CVSS 6.9, MEDIUM) : go.etcd.io/bbolt (no release yet, pin to fix commit)
+# CVE-2026-33817 (CVSS 6.9, MEDIUM) : go.etcd.io/bbolt < 1.5.0
 # CVE-2026-41178 (CVSS 6.9, MEDIUM) : go.opentelemetry.io/otel/baggage@v1.44.0
 #                                     go.opentelemetry.io/otel/propagation@v1.44.0
 # CVE-2026-40898 (CVSS 6.9, MEDIUM) : github.com/quic-go/quic-go/http3@v0.59.1
@@ -119,87 +111,61 @@ RUN test "$(grep -Fc '[]interpreter.Interpretable{reqAttr}' modules/caddyhttp/ce
 # GHSA-gcjh-h69q-9w9g : github.com/google/cel-go <= 0.28.1
 # CVE-2026-37236 : grpc-gateway v2.30.0, mitigated below by disabling
 #                  X-HTTP-Method-Override in every ServeMux.
-# go mod tidy runs FIRST, then we re-pin smallstep + bbolt AFTER to prevent transitive downgrade
-# IMPORTANT: 'replace' directives are used (not 'require' bumps) for x/net, x/text, x/crypto, x/sys.
-# Unlike 'go get' or 'go mod edit -require', replace directives survive 'go mod tidy' because
-# tidy never removes them. MVS would downgrade pinned require versions back to the minimum
-# needed by the dep graph; replace directives bypass MVS entirely.
-# grpc is also re-pinned after all OpenTelemetry operations: those operations
-# can otherwise replace the initial security pin with a still-vulnerable version.
-# GHSA-gcjh-h69q-9w9g: Docker Scout marks cel-go < 0.30.0 as affected. Pin the
-# reviewed v0.30.0 release, which contains the sentinel-field fix, and verify
-# the compiled binary below so a transitive downgrade fails the image build.
-RUN go get golang.org/x/net@v0.64.0 \
-    && go get golang.org/x/text@v0.44.0 \
-    && go get golang.org/x/crypto@v0.60.0 \
-    && go get github.com/yuin/goldmark@v1.7.17 \
-    && go get google.golang.org/grpc@v1.83.2 \
-    && go get github.com/go-jose/go-jose/v3@v3.0.5 \
-    && go get github.com/go-jose/go-jose/v4@v4.1.6 \
-    && go get github.com/jackc/pgx/v5@v5.9.2 \
-    && go get go.opentelemetry.io/otel@v1.47.0 \
-    && go get go.opentelemetry.io/otel/sdk@v1.47.0 \
-    && go get go.opentelemetry.io/otel/trace@v1.47.0 \
-    && go get go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc@v1.47.0 \
-    && go get go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.47.0 \
-    && go get go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp@v1.47.0 \
-    && go get go.opentelemetry.io/otel/log@v1.47.0 \
-    && go get go.opentelemetry.io/otel/sdk/log@v1.47.0 \
-    && go get go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc@v0.23.0 \
-    && go get go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp@v0.23.0 \
-    && go get go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v0.23.0 \
-    && go get github.com/quic-go/quic-go/http3@v0.59.1 \
-    && go get github.com/go-chi/chi/v5@v5.5.0 \
-    && go get golang.org/x/sys@v0.50.0 \
-    && go get github.com/smallstep/certificates@v0.30.2 \
-    && go get go.etcd.io/bbolt@cae11e991754 \
+# Caddy 2.11.9 already meets the other floors. Every version is checked after
+# go mod tidy, so a downgrade fails the build.
+RUN go get \
+        golang.org/x/net@v0.64.0 \
+        golang.org/x/text@v0.44.0 \
+        golang.org/x/crypto@v0.60.0 \
+        golang.org/x/sys@v0.50.0 \
+        github.com/go-chi/chi/v5@v5.5.0 \
+        github.com/klauspost/compress@v1.20.3 \
+        google.golang.org/grpc@v1.83.2 \
+        go.opentelemetry.io/otel@v1.47.0 \
+        go.opentelemetry.io/otel/sdk@v1.47.0 \
+        go.opentelemetry.io/otel/trace@v1.47.0 \
+        go.opentelemetry.io/otel/log@v1.47.0 \
+        go.opentelemetry.io/otel/sdk/log@v1.47.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc@v1.47.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.47.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc@v1.47.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp@v1.47.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc@v0.23.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp@v0.23.0 \
+        go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v0.23.0 \
     && go mod tidy \
-    && go mod edit -require=github.com/smallstep/certificates@v0.30.2 \
-    && go get github.com/smallstep/certificates@v0.30.2 \
-    && go mod edit \
-        -require=go.etcd.io/bbolt@v1.4.0-beta.0.0.20260331144421-cae11e991754 \
-        -replace=go.etcd.io/bbolt=go.etcd.io/bbolt@v1.4.0-beta.0.0.20260331144421-cae11e991754 \
-    && go mod download go.etcd.io/bbolt \
-    && go mod tidy \
-    && go mod edit \
-        -replace=golang.org/x/net=golang.org/x/net@v0.64.0 \
-        -replace=golang.org/x/text=golang.org/x/text@v0.44.0 \
-        -replace=golang.org/x/crypto=golang.org/x/crypto@v0.60.0 \
-        -replace=golang.org/x/sys=golang.org/x/sys@v0.50.0 \
-        -replace=github.com/go-chi/chi/v5=github.com/go-chi/chi/v5@v5.5.0 \
-        -replace=go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptrace-grpc=go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptrace-grpc@v1.47.0 \
-        -replace=go.opentelemetry.io/otel/log=go.opentelemetry.io/otel/log@v1.47.0 \
-        -replace=go.opentelemetry.io/otel/sdk/log=go.opentelemetry.io/otel/sdk/log@v1.47.0 \
-        -replace=go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc=go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc@v0.23.0 \
-        -replace=go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp=go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp@v0.23.0 \
-        -replace=go.opentelemetry.io/otel/exporters/stdout/stdoutlog=go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v0.23.0 \
-    && go mod tidy \
-    && go mod edit -require=github.com/go-chi/chi/v5@v5.5.0 \
-    && go get google.golang.org/grpc@v1.83.2 \
-    && go get github.com/google/cel-go@v0.30.0 \
-    && go get github.com/klauspost/compress@v1.20.3 \
-    && go get github.com/grpc-ecosystem/grpc-gateway/v2@v2.30.0 \
-    && go mod tidy \
-    && go mod edit -require=github.com/grpc-ecosystem/grpc-gateway/v2@v2.30.0 \
-    && echo "=== Security replace pins verification ===" \
-    && grep -E 'replace|x/net|x/text|x/crypto|x/sys|go-chi/chi/v5' go.mod \
-    && test "$(go list -m -f '{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version}}{{end}}' golang.org/x/net)" = "v0.64.0" \
-    && test "$(go list -m -f '{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version}}{{end}}' golang.org/x/text)" = "v0.44.0" \
-    && go list -m golang.org/x/crypto | grep 'v0.60.0' \
-    && go list -m github.com/go-chi/chi/v5 | grep 'v5.5.0' \
-    && test "$(go list -m -f '{{.Version}}' google.golang.org/grpc)" = "v1.83.2" \
-    && test "$(go list -m -f '{{.Version}}' github.com/google/cel-go)" = "v0.30.0" \
-    && test "$(go list -m -f '{{.Version}}' github.com/klauspost/compress)" = "v1.20.3" \
-    && test "$(go list -m -f '{{.Version}}' github.com/go-jose/go-jose/v4)" = "v4.1.6" \
-    && test "$(go list -m -f '{{.Version}}' github.com/grpc-ecosystem/grpc-gateway/v2)" = "v2.30.0" \
-    && test "$(go list -m -f '{{.Version}}' go.opentelemetry.io/otel)" = "v1.47.0" \
-    && test "$(go list -m -f '{{.Version}}' go.opentelemetry.io/otel/sdk)" = "v1.47.0" \
-    && test "$(go list -m -f '{{.Version}}' go.opentelemetry.io/otel/trace)" = "v1.47.0" \
-    && test "$(go list -m -f '{{.Version}}' go.opentelemetry.io/otel/sdk/log)" = "v1.47.0" \
-    && test "$(go list -m -f '{{.Version}}' go.opentelemetry.io/otel/log)" = "v1.47.0" \
-    && test "$(go list -m -f '{{.Version}}' go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc)" = "v0.23.0" \
-    && test "$(go list -m -f '{{.Version}}' go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp)" = "v0.23.0" \
-    && test "$(go list -m -f '{{.Version}}' go.opentelemetry.io/otel/exporters/stdout/stdoutlog)" = "v0.23.0" \
+    && for pin in \
+        golang.org/x/net@v0.64.0 \
+        golang.org/x/text@v0.44.0 \
+        golang.org/x/crypto@v0.60.0 \
+        golang.org/x/sys@v0.50.0 \
+        github.com/go-chi/chi/v5@v5.5.0 \
+        github.com/klauspost/compress@v1.20.3 \
+        google.golang.org/grpc@v1.83.2 \
+        go.opentelemetry.io/otel@v1.47.0 \
+        go.opentelemetry.io/otel/sdk@v1.47.0 \
+        go.opentelemetry.io/otel/trace@v1.47.0 \
+        go.opentelemetry.io/otel/log@v1.47.0 \
+        go.opentelemetry.io/otel/sdk/log@v1.47.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc@v1.47.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.47.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc@v1.47.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp@v1.47.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc@v0.23.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp@v0.23.0 \
+        go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v0.23.0 \
+        github.com/go-jose/go-jose/v3@v3.0.5 \
+        github.com/go-jose/go-jose/v4@v4.1.6 \
+        github.com/jackc/pgx/v5@v5.11.0 \
+        github.com/quic-go/quic-go@v0.63.0 \
+        github.com/smallstep/certificates@v0.30.2 \
+        github.com/yuin/goldmark@v1.8.6 \
+        go.etcd.io/bbolt@v1.5.0 \
+        cel.dev/cel-go@v0.32.0 \
+        github.com/grpc-ecosystem/grpc-gateway/v2@v2.30.0; do \
+        test "$(go list -m -f '{{.Path}}@{{.Version}}' "${pin%@*}")" = "$pin" \
+        || { echo "Unexpected Caddy module version, wanted $pin" >&2; exit 1; }; \
+    done \
     && ! go list -deps ./cmd/caddy | grep -qx 'golang.org/x/crypto/openpgp'
 # go-jose v3 has no fixed release. Build against v3.0.5 with the upstream v4
 # fixes backported (.docker/patches), through a local replace so the binary
@@ -234,7 +200,7 @@ RUN GRPC_GATEWAY_MUX="$(go env GOMODCACHE)/github.com/grpc-ecosystem/grpc-gatewa
 # Compiler Caddy (binaire statique, stripped, sans symboles de debug)
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /usr/bin/caddy ./cmd/caddy \
     && go version -m /usr/bin/caddy | head -n 1 | grep -F 'go1.27.5' \
-    && go version -m /usr/bin/caddy | grep -Eq '=>[[:space:]]+golang[.]org/x/net[[:space:]]+v0[.]64[.]0' \
+    && go version -m /usr/bin/caddy | grep -Eq 'dep[[:space:]]+golang[.]org/x/net[[:space:]]+v0[.]64[.]0' \
     && go version -m /usr/bin/caddy | grep -Eq \
         'dep[[:space:]]+google[.]golang[.]org/grpc[[:space:]]+v1[.]83[.]2' \
     && go version -m /usr/bin/caddy | grep -Eq \
@@ -255,12 +221,13 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /usr/bin/caddy ./cmd/ca
 # and execs Node without requiring a shell, passwd database, PAM or gosu.
 FROM go-toolchain AS runtime-init-builder
 WORKDIR /src
-COPY scripts/docker/runtime-init.go .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /runtime-init ./runtime-init.go \
+COPY scripts/docker/runtime-init.go scripts/docker/runtime-init_test.go ./
+RUN CGO_ENABLED=0 go test runtime-init.go runtime-init_test.go \
+    && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /runtime-init ./runtime-init.go \
     && go version -m /runtime-init | head -n 1 | grep -F 'go1.27.5'
 
 # ---------------------------
-# Stage 0c: Reuse the verified OpenSSL 3.5.9 LTS release
+# Stage 0c: Reuse the verified OpenSSL 3.5.10 LTS release
 # ---------------------------
 # Rebuild this cache with the openssl-builder target in Dockerfile.full-build.
 # Keep its reviewed registry digest and the version assertion in sync.
@@ -273,11 +240,11 @@ RUN apt-get update && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' liblzma5)" ge '5.8.1-1+deb13u1' && \
     OPENSSL_VERSION="$(LD_LIBRARY_PATH=/usr/local/openssl/lib /usr/local/openssl/bin/openssl version)" && \
     echo "$OPENSSL_VERSION" && \
-    printf '%s\n' "$OPENSSL_VERSION" | grep -q '^OpenSSL 3[.]5[.]9 ' && \
+    printf '%s\n' "$OPENSSL_VERSION" | grep -q '^OpenSSL 3[.]5[.]10 ' && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------
-# Stage 0d: Reuse Node.js 24.22.3 linked against OpenSSL 3.5.9
+# Stage 0d: Reuse Node.js 24.24.0 linked against OpenSSL 3.5.10
 # ---------------------------
 # Rebuild this cache with the node-builder target in Dockerfile.full-build.
 # Check both the compiled versions and the effective shared-library paths.
@@ -289,9 +256,9 @@ RUN apt-get update && \
     dpkg --compare-versions "$(dpkg-query -W -f='${Version}' liblzma5)" ge '5.8.1-1+deb13u1' && \
     OPENSSL_VERSION="$(LD_LIBRARY_PATH=/usr/local/openssl/lib /usr/local/openssl/bin/openssl version)" && \
     echo "$OPENSSL_VERSION" && \
-    printf '%s\n' "$OPENSSL_VERSION" | grep -q '^OpenSSL 3[.]5[.]9 ' && \
-    test "$(LD_LIBRARY_PATH=/usr/local/openssl/lib /node-artifact/node --version)" = "v24.22.3" && \
-    test "$(LD_LIBRARY_PATH=/usr/local/openssl/lib /node-artifact/node -p 'process.versions.openssl')" = "3.5.9" && \
+    printf '%s\n' "$OPENSSL_VERSION" | grep -q '^OpenSSL 3[.]5[.]10 ' && \
+    test "$(LD_LIBRARY_PATH=/usr/local/openssl/lib /node-artifact/node --version)" = "v24.24.0" && \
+    test "$(LD_LIBRARY_PATH=/usr/local/openssl/lib /node-artifact/node -p 'process.versions.openssl')" = "3.5.10" && \
     NODE_LINKS="$(LD_LIBRARY_PATH=/usr/local/openssl/lib ldd /node-artifact/node)" && \
     echo "$NODE_LINKS" && \
     printf '%s\n' "$NODE_LINKS" | grep -q '/usr/local/openssl/lib/libssl[.]so[.]3' && \
@@ -335,16 +302,16 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         curl ca-certificates openssl python3 make g++ git xz-utils && \
     case "${TARGETARCH:-amd64}" in \
-      amd64) NODE_ARCH=x64 && NODE_SHA256=4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb ;; \
-      arm64) NODE_ARCH=arm64 && NODE_SHA256=6e51a2ada00f0011cc266f65d98922b403d7ad88f809ca2aa615a5fe1ce6e86c ;; \
+      amd64) NODE_ARCH=x64 && NODE_SHA256=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17 ;; \
+      arm64) NODE_ARCH=arm64 && NODE_SHA256=1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31 ;; \
       *) echo "Unsupported architecture: $TARGETARCH" >&2 && exit 1 ;; \
     esac && \
     curl -fsSL --retry 2 --retry-all-errors --connect-timeout 20 \
-      "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-$NODE_ARCH.tar.xz" -o /tmp/node.tar.xz && \
+      "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-$NODE_ARCH.tar.xz" -o /tmp/node.tar.xz && \
     echo "$NODE_SHA256  /tmp/node.tar.xz" | sha256sum -c - && \
     tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 --no-same-owner && \
     rm -f /tmp/node.tar.xz && \
-    test "$(node --version)" = "v24.22.3" && \
+    test "$(node --version)" = "v24.24.0" && \
     apt-get clean && rm -rf /var/lib/apt/lists/* && \
     npm install -g npm@12.0.2 && \
     # CVE-2026-27903/04 : npm@11.11.0 embarque minimatch 10.2.2 (vuln).
@@ -727,10 +694,13 @@ COPY --chown=1000:1000 LICENSES/ ./LICENSES/
 EXPOSE 3000
 
 # Exec form is required because this image intentionally contains no shell.
-HEALTHCHECK --interval=10s --timeout=3s CMD ["node", "-e", "const p=process.env.BACKEND_PORT||'8080';const u=process.env.CADDY_DISABLED==='true'?`http://127.0.0.1:${p}/api/health`:'http://127.0.0.1:3000/api/health';fetch(u).then(r=>r.ok||process.exit(1)).catch(()=>process.exit(1))"]
+HEALTHCHECK --interval=10s --timeout=3s --start-period=60s CMD ["/usr/local/bin/runtime-init", "healthcheck"]
 
 # The init starts as root solely to prepare mounted writable directories. It
-# clears supplementary groups and drops to PUID:PGID before execing Node.
+# clears supplementary groups and drops to PUID:PGID before execing Node, for
+# the server and for the health probe. USER 1000 would break every install whose
+# volumes Docker created as root, or that sets another PUID. Such a start is
+# available with "user:" in Compose, see README.md.
 USER 0
 ENTRYPOINT ["/usr/local/bin/runtime-init"]
 CMD ["node", "./scripts/docker/entrypoint.mjs"]

@@ -213,6 +213,35 @@ test("ignored private artifacts cannot leak into an OSS container", async () => 
   assert.doesNotMatch(proxy, /\/install\/beta/);
 });
 
+test("the container only uses root to prepare its volumes", async () => {
+  const [init, ...dockerfiles] = await Promise.all([
+    read("scripts/docker/runtime-init.go"),
+    read("Dockerfile"),
+    read("Dockerfile.full-build"),
+  ]);
+  for (const dockerfile of dockerfiles) {
+    assert.match(
+      dockerfile,
+      /^HEALTHCHECK .*CMD \["\/usr\/local\/bin\/runtime-init", "healthcheck"\]$/m,
+    );
+    assert.match(
+      dockerfile,
+      /^ENTRYPOINT \["\/usr\/local\/bin\/runtime-init"\]$/m,
+    );
+    assert.match(dockerfile, /go test runtime-init\.go runtime-init_test\.go/);
+  }
+  assert.match(init, /arguments\[1\] == "healthcheck"/);
+
+  for (const file of ["docker-compose.yaml", "docker-compose.local.yml"]) {
+    const compose = await read(file);
+    assert.match(compose, /cap_drop:\n\s+- ALL/);
+    assert.match(compose, /no-new-privileges:true/);
+    assert.match(compose, /"127\.0\.0\.1:3000:3000"/);
+    // An override would run as root in place of the probe of the image.
+    assert.doesNotMatch(compose, /^\s+test:/m);
+  }
+});
+
 test("GitHub Actions publishes container images only to GHCR", async () => {
   const workflowPaths = await allFiles(".github/workflows");
   const publishingWorkflows = [];

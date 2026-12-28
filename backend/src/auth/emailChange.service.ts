@@ -20,6 +20,7 @@ import {
   sameSecurityState,
   sealSecurityState,
 } from "./securityState.util";
+import { revokeMailedLinks } from "./sessionRevocation.util";
 
 function digest(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
@@ -254,6 +255,7 @@ export class EmailChangeService {
           await tx.emailVerificationToken.deleteMany({
             where: { userId: account.id },
           });
+          await revokeMailedLinks(tx, account.id);
         }
         return { changed };
       }),

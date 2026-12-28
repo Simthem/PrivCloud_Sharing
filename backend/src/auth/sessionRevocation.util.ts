@@ -22,6 +22,18 @@ export async function revokeConfirmations(
   await client.oAuthReauthToken.deleteMany({ where: { userId } });
 }
 
+export const MAILED_LINK_SCOPE = "oauth.mail:";
+
+/** Provider confirmations mailed to an address the account no longer has. */
+export async function revokeMailedLinks(
+  client: Pick<Client, "stepUpGrant">,
+  userId: string,
+) {
+  await client.stepUpGrant.deleteMany({
+    where: { userId, scope: { startsWith: MAILED_LINK_SCOPE } },
+  });
+}
+
 /** Every session of the account, and what they confirmed, ends now. */
 export async function revokeSessions(client: Client, userId: string) {
   await client.refreshToken.deleteMany({ where: { userId } });

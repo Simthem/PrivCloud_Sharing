@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 )
 
@@ -15,7 +16,17 @@ const (
 	maxRuntimeID          = 2147483647
 	runtimeNodePath       = "/usr/local/bin/node"
 	runtimeEntrypointPath = "/opt/app/scripts/docker/entrypoint.mjs"
+	prSetNoNewPrivs       = 38
+	accessWrite           = 2
+
+	healthcheckScript = "const p=process.env.BACKEND_PORT||'8080';" +
+		"const u=process.env.CADDY_DISABLED==='true'?`http://127.0.0.1:${p}/api/health`:'http://127.0.0.1:3000/api/health';" +
+		"fetch(u).then(r=>r.ok||process.exit(1)).catch(()=>process.exit(1))"
 )
+
+func isHealthcheck(arguments []string) bool {
+	return len(arguments) == 2 && arguments[1] == "healthcheck"
+}
 
 func validateRuntimeCommand(arguments []string) error {
 	if len(arguments) != 3 {
@@ -201,10 +212,56 @@ func ensureTreeOwnership(path string, uid, gid int) error {
 	return chownTree(path, uid, gid)
 }
 
+func dropPrivileges(uid, gid int) error {
+	if err := syscall.Setgroups([]int{}); err != nil {
+		return fmt.Errorf("clear supplementary groups: %w", err)
+	}
+	if err := syscall.Setgid(gid); err != nil {
+		return fmt.Errorf("set gid: %w", err)
+	}
+	if err := syscall.Setuid(uid); err != nil {
+		return fmt.Errorf("set uid: %w", err)
+	}
+	return nil
+}
+
+// Same effect as the no-new-privileges option, for containers started without it.
+func forbidNewPrivileges() {
+	_, _, errno := syscall.AllThreadsSyscall6(syscall.SYS_PRCTL, prSetNoNewPrivs, 1, 0, 0, 0, 0)
+	if errno != 0 {
+		fmt.Fprintf(os.Stderr, "warning: no-new-privileges not applied: %v\n", errno)
+	}
+}
+
+func withoutNodeOptions(environment []string) []string {
+	kept := make([]string, 0, len(environment))
+	for _, entry := range environment {
+		if !strings.HasPrefix(entry, "NODE_OPTIONS=") {
+			kept = append(kept, entry)
+		}
+	}
+	return kept
+}
+
+func warnUnwritable(directories []string, uid, gid int) {
+	for _, directory := range directories {
+		if err := syscall.Access(directory, accessWrite); err != nil {
+			fmt.Fprintf(
+				os.Stderr,
+				"warning: %s is not writable by %d:%d. Without a root start, the mounted host folder must belong to it: sudo chown -R %d:%d <host folder>\n",
+				directory, uid, gid, uid, gid,
+			)
+		}
+	}
+}
+
 func main() {
-	if err := validateRuntimeCommand(os.Args); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(64)
+	healthcheck := isHealthcheck(os.Args)
+	if !healthcheck {
+		if err := validateRuntimeCommand(os.Args); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(64)
+		}
 	}
 
 	uid, err := parseRuntimeID("PUID", 1000)
@@ -216,6 +273,25 @@ func main() {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(64)
+	}
+
+	if healthcheck {
+		// Docker runs health probes as the image user. Node may preload files
+		// the application can write, so it must never start as root here.
+		if os.Geteuid() == 0 {
+			if err := dropPrivileges(uid, gid); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+		}
+		forbidNewPrivileges()
+		err := syscall.Exec(
+			runtimeNodePath,
+			[]string{"node", "-e", healthcheckScript},
+			withoutNodeOptions(os.Environ()),
+		)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 
 	writableDirectories := []string{
@@ -238,19 +314,14 @@ func main() {
 				os.Exit(1)
 			}
 		}
-		if err := syscall.Setgroups([]int{}); err != nil {
-			fmt.Fprintf(os.Stderr, "clear supplementary groups: %v\n", err)
+		if err := dropPrivileges(uid, gid); err != nil {
+			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		if err := syscall.Setgid(gid); err != nil {
-			fmt.Fprintf(os.Stderr, "set gid: %v\n", err)
-			os.Exit(1)
-		}
-		if err := syscall.Setuid(uid); err != nil {
-			fmt.Fprintf(os.Stderr, "set uid: %v\n", err)
-			os.Exit(1)
-		}
+	} else {
+		warnUnwritable(writableDirectories[:2], os.Geteuid(), os.Getegid())
 	}
+	forbidNewPrivileges()
 
 	// Copy as the final runtime identity. Newly added defaults therefore get
 	// the correct ownership without another privileged recursive traversal.

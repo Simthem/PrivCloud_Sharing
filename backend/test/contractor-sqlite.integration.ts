@@ -12,7 +12,7 @@ import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { JwtService } from "@nestjs/jwt";
 import { PrismaClient } from "@prisma/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { SerializedSqlite } from "../src/prisma/serialized-sqlite";
 import cookieParser from "cookie-parser";
 import { TeamExternalContractorController } from "src/teamExternal/team-external.controller";
 import { TeamExternalService } from "src/teamExternal/team-external.service";
@@ -47,7 +47,7 @@ async function main() {
     throw error;
   }
   const prisma = new PrismaClient({
-    adapter: new PrismaBetterSqlite3({ url: connectionString }),
+    adapter: new SerializedSqlite({ url: connectionString }),
   });
   const secret = randomBytes(32).toString("hex");
   const config = {

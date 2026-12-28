@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { SerializedSqlite } from "../src/prisma/serialized-sqlite";
 import { SigningE2EService } from "src/signing/signing-e2e.service";
 
 type Finalizer = {
@@ -39,7 +39,7 @@ async function main() {
     throw error;
   }
   const prisma = new PrismaClient({
-    adapter: new PrismaBetterSqlite3({ url: connectionString }),
+    adapter: new SerializedSqlite({ url: connectionString }),
   });
 
   let stored = 0;
