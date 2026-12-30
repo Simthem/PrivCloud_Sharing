@@ -92,20 +92,33 @@ test("chokidar still watches new Markdown and MDX files through brace globs", as
       });
     });
     assert.deepEqual(found, ["guide.md"]);
-    await new Promise((resolve, reject) => {
-      const timeout = setTimeout(
-        () => reject(new Error("chokidar did not discover MDX")),
-        5_000,
-      );
-      watcher.on("add", (name) => {
-        if (path.basename(name) === "intro.mdx") {
-          clearTimeout(timeout);
-          resolve();
-        }
+    let writer;
+    try {
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(
+          () => reject(new Error("chokidar did not discover MDX")),
+          5_000,
+        );
+        watcher.on("add", (name) => {
+          if (path.extname(name) === ".mdx") {
+            clearTimeout(timeout);
+            resolve();
+          }
+        });
+        // "ready" can precede the first poll, which then hides a lone new file.
+        let count = 0;
+        const write = () =>
+          writeFileSync(
+            path.join(directory, `nested/intro-${++count}.mdx`),
+            "",
+          );
+        write();
+        writer = setInterval(write, 200);
       });
-      writeFileSync(path.join(directory, "nested/intro.mdx"), "new");
-    });
-    assert.ok(found.includes("nested/intro.mdx"));
+    } finally {
+      clearInterval(writer);
+    }
+    assert.match(found.at(-1), /^nested\/intro-\d+\.mdx$/);
   } finally {
     await watcher.close();
     rmSync(directory, { recursive: true, force: true });

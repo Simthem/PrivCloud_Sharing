@@ -19,7 +19,8 @@ const { testCase, run } = createUnitTestRunner("signing language");
 function drawnText(pdf: Buffer): string {
   const raw = pdf.toString("latin1");
   const shown: string[] = [];
-  const streams = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  // The deflated data may itself end with \r.
+  const streams = /stream\n([\s\S]*?)\nendstream/g;
   for (const match of raw.matchAll(streams)) {
     let content: string;
     try {
