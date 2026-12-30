@@ -89,6 +89,8 @@ RUN CADDY_SOURCE_URL=https://github.com/caddyserver/caddy/archive/0d98caea58f794
 # CVE-2026-116591 (CVSS 8.7, HIGH) : github.com/klauspost/compress{/fse,/huff0} < 1.20.2
 # CVE-2026-33816 (CVSS 8.7, HIGH) : github.com/jackc/pgx/v5 < 5.9.0
 # GHSA-j88v-2chj-qfwx (CVSS 2.3, LOW) : github.com/jackc/pgx/v5 < 5.9.2 [SQL Injection]
+# CVE-2026-160082 (CVSS 9.1, CRITICAL) : github.com/jackc/pgx/v5/pgconn < 5.14.0 (verify-ca accepts any host name)
+# GHSA-m6r9-8553-h4xj (MEDIUM) : github.com/jackc/pgx/v5 < 5.14.1 [SQL Injection]
 # CVE-2026-33815 (CVSS 9.8, CRITICAL) : pgx/v5 pgproto3 OOB write -- NO upstream fix (all versions).
 #   VEX not_affected: pgx is a transitive dep of Caddy via smallstep/certificates;
 #   Caddy never connects to PostgreSQL, vulnerable code is dead. See .docker/vex.json.
@@ -100,6 +102,7 @@ RUN CADDY_SOURCE_URL=https://github.com/caddyserver/caddy/archive/0d98caea58f794
 # CVE-2026-122132 : no fixed chi release yet. RedirectSlashes is not linked and the build fails if it ever is.
 # SNYK-GOLANG-GOOPENTELEMETRYIO* (HIGH x4) : go.opentelemetry.io/otel < 1.43.0
 # CVE-2026-128085 (MEDIUM) : go.opentelemetry.io/otel{/sdk,/sdk/log,/trace} < 1.47.0 (attribute truncation bypass)
+# CVE-2026-162186, CVE-2026-162188, CVE-2026-162195 (MEDIUM) : OTLP exporters < 1.48.0, otlplog < 0.24.0
 # SNYK-GOLANG-GITHUBCOMYUINGOLDMARKRENDERERHTML-15838406 (MEDIUM) : goldmark XSS < 1.7.17
 # SNYK-GOLANG-GOLANGORGXCRYPTOSSH* (HIGH x5 + MEDIUM x7) : golang.org/x/crypto/ssh{,/agent} < 0.52.0
 # GO-2026-5932 : golang.org/x/crypto/openpgp < 0.60.0.
@@ -109,7 +112,7 @@ RUN CADDY_SOURCE_URL=https://github.com/caddyserver/caddy/archive/0d98caea58f794
 # CVE-2026-97044, CVE-2026-97047 : golang.org/x/net/idna and http2 < 0.64.0
 # CVE-2026-56852 : golang.org/x/text < 0.39.0
 # GHSA-gcjh-h69q-9w9g : github.com/google/cel-go <= 0.28.1
-# CVE-2026-37236 : grpc-gateway v2.30.0, mitigated below by disabling
+# CVE-2026-37236 : grpc-gateway v2.34.0, mitigated below by disabling
 #                  X-HTTP-Method-Override in every ServeMux.
 # Caddy 2.11.9 already meets the other floors. Every version is checked after
 # go mod tidy, so a downgrade fails the build.
@@ -120,19 +123,20 @@ RUN go get \
         golang.org/x/sys@v0.50.0 \
         github.com/go-chi/chi/v5@v5.5.0 \
         github.com/klauspost/compress@v1.20.3 \
-        google.golang.org/grpc@v1.83.2 \
-        go.opentelemetry.io/otel@v1.47.0 \
-        go.opentelemetry.io/otel/sdk@v1.47.0 \
-        go.opentelemetry.io/otel/trace@v1.47.0 \
-        go.opentelemetry.io/otel/log@v1.47.0 \
-        go.opentelemetry.io/otel/sdk/log@v1.47.0 \
-        go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc@v1.47.0 \
-        go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.47.0 \
-        go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc@v1.47.0 \
-        go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp@v1.47.0 \
-        go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc@v0.23.0 \
-        go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp@v0.23.0 \
-        go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v0.23.0 \
+        google.golang.org/grpc@v1.85.0 \
+        go.opentelemetry.io/otel@v1.48.0 \
+        go.opentelemetry.io/otel/sdk@v1.48.0 \
+        go.opentelemetry.io/otel/trace@v1.48.0 \
+        go.opentelemetry.io/otel/log@v1.48.0 \
+        go.opentelemetry.io/otel/sdk/log@v1.48.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc@v1.48.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.48.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc@v1.48.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp@v1.48.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc@v0.24.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp@v0.24.0 \
+        go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v1.48.0 \
+        github.com/jackc/pgx/v5@v5.14.1 \
     && go mod tidy \
     && for pin in \
         golang.org/x/net@v0.64.0 \
@@ -141,28 +145,28 @@ RUN go get \
         golang.org/x/sys@v0.50.0 \
         github.com/go-chi/chi/v5@v5.5.0 \
         github.com/klauspost/compress@v1.20.3 \
-        google.golang.org/grpc@v1.83.2 \
-        go.opentelemetry.io/otel@v1.47.0 \
-        go.opentelemetry.io/otel/sdk@v1.47.0 \
-        go.opentelemetry.io/otel/trace@v1.47.0 \
-        go.opentelemetry.io/otel/log@v1.47.0 \
-        go.opentelemetry.io/otel/sdk/log@v1.47.0 \
-        go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc@v1.47.0 \
-        go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.47.0 \
-        go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc@v1.47.0 \
-        go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp@v1.47.0 \
-        go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc@v0.23.0 \
-        go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp@v0.23.0 \
-        go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v0.23.0 \
+        google.golang.org/grpc@v1.85.0 \
+        go.opentelemetry.io/otel@v1.48.0 \
+        go.opentelemetry.io/otel/sdk@v1.48.0 \
+        go.opentelemetry.io/otel/trace@v1.48.0 \
+        go.opentelemetry.io/otel/log@v1.48.0 \
+        go.opentelemetry.io/otel/sdk/log@v1.48.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc@v1.48.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.48.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc@v1.48.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp@v1.48.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc@v0.24.0 \
+        go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp@v0.24.0 \
+        go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v1.48.0 \
         github.com/go-jose/go-jose/v3@v3.0.5 \
         github.com/go-jose/go-jose/v4@v4.1.6 \
-        github.com/jackc/pgx/v5@v5.11.0 \
+        github.com/jackc/pgx/v5@v5.14.1 \
         github.com/quic-go/quic-go@v0.63.0 \
         github.com/smallstep/certificates@v0.30.2 \
         github.com/yuin/goldmark@v1.8.6 \
         go.etcd.io/bbolt@v1.5.0 \
         cel.dev/cel-go@v0.32.0 \
-        github.com/grpc-ecosystem/grpc-gateway/v2@v2.30.0; do \
+        github.com/grpc-ecosystem/grpc-gateway/v2@v2.34.0; do \
         test "$(go list -m -f '{{.Path}}@{{.Version}}' "${pin%@*}")" = "$pin" \
         || { echo "Unexpected Caddy module version, wanted $pin" >&2; exit 1; }; \
     done \
@@ -185,10 +189,10 @@ RUN test "$(go list -m -f '{{.Version}}' github.com/go-jose/go-jose/v3)" = "v3.0
 
 # grpc-gateway is linked through transitive OTLP/generated packages, so Caddy has
 # no application-owned NewServeMux call where the official opt-out can be passed.
-# Apply WithDisableHTTPMethodOverride inside the verified v2.30.0 constructor so
+# Apply WithDisableHTTPMethodOverride inside the verified v2.34.0 constructor so
 # every current or future transitive caller is hardened. Source-shape assertions
 # make dependency drift fail the image build instead of silently dropping this.
-RUN GRPC_GATEWAY_MUX="$(go env GOMODCACHE)/github.com/grpc-ecosystem/grpc-gateway/v2@v2.30.0/runtime/mux.go" \
+RUN GRPC_GATEWAY_MUX="$(go env GOMODCACHE)/github.com/grpc-ecosystem/grpc-gateway/v2@v2.34.0/runtime/mux.go" \
     && test -f "$GRPC_GATEWAY_MUX" \
     && chmod u+w "$GRPC_GATEWAY_MUX" \
     && test "$(grep -Fc 'func NewServeMux(opts ...ServeMuxOption) *ServeMux {' "$GRPC_GATEWAY_MUX")" = "1" \
@@ -202,9 +206,9 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /usr/bin/caddy ./cmd/ca
     && go version -m /usr/bin/caddy | head -n 1 | grep -F 'go1.27.5' \
     && go version -m /usr/bin/caddy | grep -Eq 'dep[[:space:]]+golang[.]org/x/net[[:space:]]+v0[.]64[.]0' \
     && go version -m /usr/bin/caddy | grep -Eq \
-        'dep[[:space:]]+google[.]golang[.]org/grpc[[:space:]]+v1[.]83[.]2' \
+        'dep[[:space:]]+google[.]golang[.]org/grpc[[:space:]]+v1[.]85[.]0' \
     && go version -m /usr/bin/caddy | grep -Eq \
-        'dep[[:space:]]+github[.]com/grpc-ecosystem/grpc-gateway/v2[[:space:]]+v2[.]30[.]0' \
+        'dep[[:space:]]+github[.]com/grpc-ecosystem/grpc-gateway/v2[[:space:]]+v2[.]34[.]0' \
     && go version -m /usr/bin/caddy | grep -Eq \
         'dep[[:space:]]+github[.]com/go-jose/go-jose/v4[[:space:]]+v4[.]1[.]6' \
     && go version -m /usr/bin/caddy | grep -Eq \

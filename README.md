@@ -267,8 +267,8 @@ overrides. Current hardening includes:
 - Caddy built from source with patched Go dependencies.
 - Go 1.26.5 builder stages.
 - `golang.org/x/sys@v0.47.0` for CVE-2026-39824 scanner findings.
-- `brace-expansion` 5.0.13 in the backend, frontend and docs lockfiles and in
-  the Docker-bundled npm copy, for CVE-2026-45149, CVE-2026-102276,
+- `brace-expansion` 5.1.6 in the backend, frontend and docs lockfiles and 5.0.13
+  in the Docker-bundled npm copy, for CVE-2026-45149, CVE-2026-102276,
   CVE-2026-102277 and CVE-2026-102278.
 - Backend and docs `qs>=6.15.2` for the Dependabot `qs#67` advisory.
 - Pinned overrides for vulnerable transitive packages used by backend,

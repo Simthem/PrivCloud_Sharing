@@ -1,3 +1,32 @@
+## [1.27.2](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.27.1...v1.27.2) (2026-12-30)
+
+### Bug Fixes
+
+- Files picked in a Chromium installed with Flatpak are accepted again.
+  Chromium 158 refused them as system files, because Flatpak hands them over
+  from /run. The upload area now opens the standard file picker.
+
+### Security
+
+- pgx 5.14.1 in Caddy (CVE-2026-160082, critical, and GHSA-m6r9-8553-h4xj). It
+  comes with smallstep/certificates. Caddy never connects to PostgreSQL, so the
+  flaws were not reachable.
+- OpenTelemetry-Go 1.48.0 in Caddy, with its log exporters 0.24.0, gRPC 1.85.0
+  and grpc-gateway 2.34.0 (CVE-2026-162186, CVE-2026-162188, CVE-2026-162195).
+  The PrivCloud Caddyfiles do not turn tracing on, so the flaws were not
+  reachable.
+- ws 7.5.16 and 8.23.4 in the documentation development server
+  (CVE-2026-162250 to CVE-2026-162253). The application does not use ws.
+- minimatch 11.0.31 and @isaacs/nonrecursive-glob-match 1.1.14
+  (CVE-2026-162207, CVE-2026-162208, CVE-2026-162209, CVE-2026-162211,
+  CVE-2026-162249), with brace-expansion 5.1.6 that they require. The backend
+  gets them through archiver and never gives it a pattern, so the flaws were
+  not reachable. The frontend and the documentation only use them in
+  development tools.
+- html-minifier-terser has no release without known flaws (GHSA-8hjf-fpv2-qp3w,
+  GHSA-fqqw-8w82-9whr and 6 others) and is gone from the documentation build. A
+  local module returns the pages unchanged, so they are no longer compacted.
+
 ## [1.27.1](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.27.0...v1.27.1) (2026-12-28)
 
 ### Security

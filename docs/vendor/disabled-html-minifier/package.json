@@ -1,0 +1,9 @@
+{
+  "name": "@privcloud/disabled-html-minifier",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pass-through html-minifier-terser interface for the documentation build",
+  "main": "./index.cjs",
+  "exports": "./index.cjs",
+  "license": "MIT"
+}

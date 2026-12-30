@@ -3,8 +3,8 @@
   "@id": "https://github.com/Simthem/PrivCloud_Sharing/vex/2026-07-21",
   "author": "simthem <privcloud-sharing maintainer>",
   "role": "maintainer",
-  "timestamp": "2026-12-23T00:00:00+01:00",
-  "version": 14,
+  "timestamp": "2026-12-30T00:00:00+01:00",
+  "version": 15,
   "tooling": "manual review",
   "statements": [
     {
@@ -32,7 +32,7 @@
       },
       "products": [
         {
-          "@id": "pkg:golang/github.com/jackc/pgx/v5@v5.11.0"
+          "@id": "pkg:golang/github.com/jackc/pgx/v5@v5.14.1"
         }
       ],
       "status": "not_affected",

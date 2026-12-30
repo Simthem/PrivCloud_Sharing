@@ -210,3 +210,31 @@ test("the disabled blog feed resolves cheerio to an inert local package", () => 
   );
   assert.match(config, /blog: false/);
 });
+
+test("the documentation build resolves html-minifier-terser to a local pass-through", () => {
+  const manifest = JSON.parse(
+    readFileSync(path.join(docsRoot, "package.json"), "utf8"),
+  );
+  const lock = JSON.parse(
+    readFileSync(path.join(docsRoot, "package-lock.json"), "utf8"),
+  );
+  assert.equal(
+    manifest.overrides["html-minifier-terser"],
+    "$html-minifier-terser",
+  );
+  const copies = Object.entries(lock.packages).filter(([name]) =>
+    /(?:^|\/)node_modules\/html-minifier-terser$/.test(name),
+  );
+  assert.ok(copies.length > 0);
+  for (const [name, entry] of copies) {
+    assert.equal(entry.link, true, name);
+    assert.equal(entry.resolved, "vendor/disabled-html-minifier", name);
+  }
+  for (const consumer of ["@docusaurus/bundler", "html-webpack-plugin"]) {
+    const consumerRequire = createRequire(
+      path.join(docsRoot, "node_modules", consumer, "package.json"),
+    );
+    const page = "<!-- kept --><p>page</p>";
+    assert.equal(consumerRequire("html-minifier-terser").minify(page), page);
+  }
+});

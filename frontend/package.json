@@ -1,7 +1,7 @@
 {
   "name": "privcloud-sharing-frontend",
   "license": "AGPL-3.0-only",
-  "version": "1.27.1",
+  "version": "1.27.2",
   "scripts": {
     "postinstall": "node ../scripts/patch-picomatch.cjs && node ../scripts/patch-fflate.cjs",
     "dev": "node ../scripts/patch-fflate.cjs && node scripts/copy-pdf-worker.mjs && next dev --webpack",
@@ -95,7 +95,7 @@
     "tar": "^7.5.10",
     "diff": "^8.0.3",
     "js-yaml": "5.4.2",
-    "minimatch": "11.0.10",
+    "minimatch": "11.0.31",
     "picomatch": "4.0.7",
     "axios": "1.22.0",
     "next": "16.5.2",

@@ -65,6 +65,8 @@ const Dropzone = ({
         disabled={isUploading}
         openRef={openRef as ForwardedRef<() => void>}
         getFilesFromEvent={getFilesFromDropEvent}
+        // Chromium blocks /run in showOpenFilePicker, which is where Flatpak puts files.
+        useFsAccessApi={false}
         onDrop={(files: FileWithPath[]) => {
           const fileSizeSum = files.reduce((n, { size }) => n + size, 0);
           const isUnlimited = maxShareSize >= Number.MAX_SAFE_INTEGER;
