@@ -1186,10 +1186,40 @@ export class TeamService {
           where: {
             memberId: membership.id,
             canRequestSignature: true,
-            permission: { not: "NONE" },
+            permission: { notIn: ["NONE", "DENY"] },
           },
           select: { folderId: true, folder: { select: { name: true } } },
         });
+
+        // A rule on the file replaces the folder's, a refusal included.
+        const fileAccess = await this.prisma.fileAccess.findMany({
+          where: {
+            memberId: membership.id,
+            file: { share: { teamFolder: { teamId: membership.teamId } } },
+          },
+          select: {
+            fileId: true,
+            permission: true,
+            canRequestSignature: true,
+            file: {
+              select: {
+                id: true,
+                name: true,
+                metadataScheme: true,
+                encryptedMetadata: true,
+                share: {
+                  select: {
+                    id: true,
+                    isE2EEncrypted: true,
+                    teamFolderId: true,
+                    teamFolder: { select: { name: true } },
+                  },
+                },
+              },
+            },
+          },
+        });
+        const ruledFiles = new Set(fileAccess.map(({ fileId }) => fileId));
 
         if (folderAccess.length > 0) {
           const accessibleFolderIds = folderAccess.map((a) => a.folderId);
@@ -1223,7 +1253,7 @@ export class TeamService {
 
           for (const share of shares) {
             for (const file of share.files) {
-              if (isSignableCandidate(file)) {
+              if (isSignableCandidate(file) && !ruledFiles.has(file.id)) {
                 results.push({
                   teamId: membership.teamId,
                   teamName: membership.team.name,
@@ -1240,37 +1270,11 @@ export class TeamService {
           }
         }
 
-        // Also check file-level access with canRequestSignature
-        const fileAccess = await this.prisma.fileAccess.findMany({
-          where: {
-            memberId: membership.id,
-            canRequestSignature: true,
-            file: { share: { teamFolder: { teamId: membership.teamId } } },
-          },
-          select: {
-            fileId: true,
-            file: {
-              select: {
-                id: true,
-                name: true,
-                metadataScheme: true,
-                encryptedMetadata: true,
-                share: {
-                  select: {
-                    id: true,
-                    isE2EEncrypted: true,
-                    teamFolderId: true,
-                    teamFolder: { select: { name: true } },
-                  },
-                },
-              },
-            },
-          },
-        });
-
         for (const access of fileAccess) {
           const file = access.file;
           if (
+            !["NONE", "DENY"].includes(access.permission) &&
+            access.canRequestSignature &&
             isSignableCandidate(file) &&
             file.share?.teamFolderId &&
             !results.some((r) => r.fileId === file.id)
@@ -3101,13 +3105,12 @@ Sign in with an owner or admin account holding the current Team key to start the
         memberId: member.memberId,
         permission: member.permission,
         canRequestSignature:
-          typeof member.canRequestSignature === "boolean"
-            ? member.canRequestSignature
-            : member.permission !== "READ",
+          member.permission !== "DENY" &&
+          (member.canRequestSignature ?? member.permission !== "READ"),
         canShareE2E:
-          typeof member.canShareE2E === "boolean"
-            ? member.canShareE2E
-            : member.permission === "WRITE" || member.permission === "ADMIN",
+          member.permission !== "DENY" &&
+          (member.canShareE2E ??
+            ["WRITE", "ADMIN"].includes(member.permission)),
       }));
     const revokedMemberIds = new Set(
       dto.members

@@ -29,6 +29,8 @@ export function safeRedirectPath(path?: string | null): string {
   try {
     const parsed = new URL(path, LOCAL_URL_BASE);
     if (parsed.origin !== LOCAL_URL_BASE) return "/";
+    // Dot segments can leave a double slash behind, which is another host.
+    if (parsed.pathname.startsWith("//")) return "/";
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
     return "/";

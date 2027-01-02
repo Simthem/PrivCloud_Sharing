@@ -121,6 +121,9 @@ test("accepts same-origin return paths and rejects open redirects", () => {
     "https://evil.example/team",
     "javascript:alert(1)",
     "team/abc",
+    "/ok/..//evil.example",
+    "/auth/../..//evil.example",
+    "/%2e%2e//evil.example",
   ]) {
     assert.equal(safeRedirectPath(unsafe), "/");
   }

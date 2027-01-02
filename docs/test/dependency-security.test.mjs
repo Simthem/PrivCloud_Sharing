@@ -20,6 +20,11 @@ test("locked query parsers, worker pools, HTML and selector parsers include the 
     ["postcss-selector-parser", "7.1.8"],
     ["css-what", "8.1.0"],
     ["parse5", "8.1.1"],
+    ["serialize-javascript", "7.1.7"],
+    ["webpack-dev-server", "6.4.1"],
+    ["webpack-dev-middleware", "8.9.1"],
+    ["image-size", "2.4.0"],
+    ["open", "11.0.4"],
   ]) {
     const entries = Object.entries(lock.packages).filter(
       ([location]) =>
@@ -236,5 +241,34 @@ test("the documentation build resolves html-minifier-terser to a local pass-thro
     );
     const page = "<!-- kept --><p>page</p>";
     assert.equal(consumerRequire("html-minifier-terser").minify(page), page);
+  }
+});
+
+test("the webpack loaders parse schema addresses with fast-uri", () => {
+  for (const loader of ["file-loader", "null-loader", "url-loader"]) {
+    const loaderRequire = createRequire(
+      path.join(docsRoot, "node_modules", loader, "package.json"),
+    );
+    const ajvRequire = createRequire(loaderRequire.resolve("ajv"));
+    assert.equal(ajvRequire("uri-js/package.json").name, "fast-uri", loader);
+    const Ajv = loaderRequire("ajv");
+    const validate = new Ajv().compile({
+      $id: "https://example.test/root.json",
+      definitions: { name: { $id: "name.json", type: "string" } },
+      $ref: "name.json",
+    });
+    assert.equal(validate("page"), true, loader);
+    assert.equal(validate(1), false, loader);
+  }
+});
+
+test("the browser opener stays callable from the CommonJS tools", () => {
+  for (const consumer of ["@docusaurus/core", "patch-package"]) {
+    const consumerRequire = createRequire(
+      path.join(docsRoot, "node_modules", consumer, "package.json"),
+    );
+    const opener = consumerRequire("open");
+    assert.equal(opener.__esModule, true, consumer);
+    assert.equal(typeof opener.default, "function", consumer);
   }
 });

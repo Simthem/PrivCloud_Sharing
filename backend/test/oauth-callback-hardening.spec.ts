@@ -22,6 +22,7 @@ import {
   RenameFolderDTO,
   WrappedTeamKeyDTO,
 } from "src/team/dto/team.dto";
+import { requireSecureUrl } from "src/oauth/provider/genericOidc.provider";
 import { createUnitTestRunner } from "./unit-test";
 
 const { testCase, run } = createUnitTestRunner("OAuth callback hardening");
@@ -170,6 +171,20 @@ testCase("obscured settings reach the page without their value", () => {
   });
   assert.equal("isSet" in empty && empty.isSet, false);
   assert.equal(shown.value, "visible");
+});
+
+testCase("provider metadata is only read over HTTPS", () => {
+  for (const url of [
+    "http://idp.example.test/.well-known/openid-configuration",
+    "http://localhost.example.test/",
+    "ftp://idp.example.test/",
+    undefined,
+  ]) {
+    assert.throws(() => requireSecureUrl(url), /OIDC metadata/);
+  }
+  for (const url of ["https://idp.example.test/", "http://127.0.0.1:8080/"]) {
+    assert.equal(requireSecureUrl(url), url);
+  }
 });
 
 void run();

@@ -70,6 +70,30 @@ async function listen(server: Server): Promise<number> {
   return address.port;
 }
 
+test("a proxy cannot answer an HTTPS request in place of the server", async () => {
+  const proxy = createServer((socket) => {
+    socket.on("error", () => undefined);
+    socket.once("data", () =>
+      socket.end("HTTP/1.1 201 Created\r\nContent-Length: 6\r\n\r\nforged"),
+    );
+  });
+  const url = new URL("https://list.example.test/list.xml");
+  const agent = createTrustedListAgent(url, {
+    HTTPS_PROXY: `http://127.0.0.1:${await listen(proxy)}`,
+  });
+  try {
+    await assert.rejects(
+      new Promise((resolve, reject) => {
+        https.get(url, { agent }, resolve).once("error", reject);
+      }),
+      /Unexpected proxy CONNECT response/,
+    );
+  } finally {
+    agent.destroy();
+    proxy.close();
+  }
+});
+
 test("Trusted List downloads use verified TLS through fragmented CONNECT replies, without direct fallback", async () => {
   const directory = mkdtempSync(path.join(tmpdir(), "privcloud-trusted-list-"));
   const certificate = createTestCertificate({ commonName: "localhost" });

@@ -1,3 +1,35 @@
+## [1.27.3](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.27.2...v1.27.3) (2027-01-02)
+
+### Security
+
+- glob 15.0.20 in the backend build tools, for four advisories on ignored paths.
+  It is not part of the running application.
+- A file whose access is refused to a team member no longer appears among the
+  files they can choose to have signed, even when its folder is open to them.
+  Creating the signature request was already refused.
+- A push notification subscription must name an HTTPS host. An IP address is
+  refused, so that a signed-in user cannot make the server call an internal
+  machine. The push services of the browsers all use names.
+- The address to return to after sign-in is checked again once its dot segments
+  are resolved. No way to leave the site was found, the router already removed
+  the double slash that could remain.
+- https-proxy-agent 7.0.7 and 5.0.2. A proxy that did not answer 200 to CONNECT
+  could reply in place of the server of an HTTPS request.
+- altcha-lib 2.10.0. Challenges issued by the previous version stay valid, so
+  both versions can run side by side during an update.
+
+### Maintenance
+
+- The npm lock files of the root, docs, frontend and scripts folders use format 3
+  again, which Snyk can read. Every package keeps its version and checksum.
+- The two SheetJS alerts of Snyk are recorded as reviewed. The vendored 0.20.3
+  already contains both fixes.
+- The documentation tools move to serialize-javascript 7.1.7, image-size 2.4.0,
+  webpack-dev-server 6.4.1 and open 11.0.4, and read addresses with fast-uri
+  instead of uri-js. They only run while the documentation is built.
+- The Snyk exception on pg-protocol now ends on 2027-04-01. Version 1.16.1 does
+  not change the startup message, and no visitor can write into it.
+
 ## [1.27.2](https://github.com/Simthem/PrivCloud_Sharing/compare/v1.27.1...v1.27.2) (2026-12-30)
 
 ### Bug Fixes

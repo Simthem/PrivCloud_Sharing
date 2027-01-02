@@ -13,3 +13,18 @@ ignore:
           adapter. frontend/test/dependency-security.test.mjs fails if either
           one appears in frontend/src.
         expires: "2027-01-16T00:00:00.000Z"
+
+  # HIGH and MEDIUM: SheetJS ReDoS (CVE-2024-22363) and prototype pollution
+  # (CVE-2023-30533). Snyk marks every npm "xlsx" version as affected, because
+  # the fixed releases are published only on the SheetJS CDN. The frontend
+  # installs the official 0.20.3 tarball, see frontend/vendor/SHEETJS.md.
+  SNYK-JS-XLSX-6252523:
+    - "*":
+        reason: &sheetjsCdnReason >
+          SheetJS CE 0.20.3 from the official CDN is vendored. CVE-2024-22363 is
+          fixed since 0.20.2 and CVE-2023-30533 since 0.19.3.
+        expires: &sheetjsCdnExpiry "2027-10-06T00:00:00.000Z"
+  SNYK-JS-XLSX-5457926:
+    - "*":
+        reason: *sheetjsCdnReason
+        expires: *sheetjsCdnExpiry

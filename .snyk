@@ -8,14 +8,15 @@
 version: v1.25.0
 
 ignore:
-  # No pg-protocol release neutralizes NUL bytes in startup parameters.
+  # No pg-protocol release, 1.16.1 included, neutralizes NUL bytes in startup
+  # parameters.
   SNYK-JS-PGPROTOCOL-23400642:
     - "* > pg-protocol@1.15.0":
         reason: >
           This edition stores its data in SQLite through
           @prisma/adapter-better-sqlite3. @prisma/adapter-pg and pg-protocol
           are installed but never loaded, so no startup message is built.
-        expires: "2027-01-07T00:00:00.000Z"
+        expires: "2027-04-01T00:00:00.000Z"
 
   # MEDIUM: axios data: URL size check bypass (CVE-2026-151520), no fixed release.
   SNYK-JS-AXIOS-24427179:
@@ -27,6 +28,21 @@ ignore:
           adapter. frontend/test/dependency-security.test.mjs fails if either
           one appears in frontend/src.
         expires: "2027-01-16T00:00:00.000Z"
+
+  # HIGH and MEDIUM: SheetJS ReDoS (CVE-2024-22363) and prototype pollution
+  # (CVE-2023-30533). Snyk marks every npm "xlsx" version as affected, because
+  # the fixed releases are published only on the SheetJS CDN. The frontend
+  # installs the official 0.20.3 tarball, see frontend/vendor/SHEETJS.md.
+  SNYK-JS-XLSX-6252523:
+    - "*":
+        reason: &sheetjsCdnReason >
+          SheetJS CE 0.20.3 from the official CDN is vendored. CVE-2024-22363 is
+          fixed since 0.20.2 and CVE-2023-30533 since 0.19.3.
+        expires: &sheetjsCdnExpiry "2027-10-06T00:00:00.000Z"
+  SNYK-JS-XLSX-5457926:
+    - "*":
+        reason: *sheetjsCdnReason
+        expires: *sheetjsCdnExpiry
 
   # chi has no fixed release. Caddy links only the chi router through
   # smallstep/certificates and the Docker build fails if RedirectSlashes is
